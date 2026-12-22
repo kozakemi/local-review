@@ -2,6 +2,7 @@ import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 
 import { normalizeName } from "../fontNames";
 import { quoteFamily } from "../fonts";
+import { useT } from "../i18n";
 import { useAnchoredList } from "../useAnchoredList";
 import { useListNavigation } from "../useListNavigation";
 import { Chevron } from "./Chevron";
@@ -47,6 +48,7 @@ export function FontCombobox({
   sample,
   onChange,
 }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   // Filtering follows what has been typed since opening, not the value: the value is a face name, so
   // reopening after a pick would otherwise filter the list down to the face already chosen.
@@ -55,12 +57,15 @@ export function FontCombobox({
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
 
+  const groupBundled = t("fonts.groupBundled");
+  const groupInstalled = t("fonts.groupInstalled");
+
   const faces = useMemo(
     () => [
-      ...bundled.map((name) => ({ name, group: "Bundled" })),
-      ...installed.map((name) => ({ name, group: "On this machine" })),
+      ...bundled.map((name) => ({ name, group: groupBundled })),
+      ...installed.map((name) => ({ name, group: groupInstalled })),
     ],
-    [bundled, installed]
+    [bundled, installed, groupBundled, groupInstalled]
   );
 
   const rows: Row[] = useMemo(() => {
@@ -74,7 +79,7 @@ export function FontCombobox({
             ...faces,
             ...known
               .filter((name) => !listed.has(normalizeName(name)))
-              .map((name) => ({ name, group: "On this machine" })),
+              .map((name) => ({ name, group: groupInstalled })),
           ];
     const matched = pool
       .filter((f) => q === "" || normalizeName(f.name).includes(q))
@@ -82,7 +87,7 @@ export function FontCombobox({
     // The clear row is an action, not a face, so it only stands while nothing is being searched for.
     if (q !== "") return matched;
     return [{ face: fallback, value: "", hint: fallbackLabel, group: "" }, ...matched];
-  }, [faces, known, value, typed, fallback, fallbackLabel]);
+  }, [faces, known, value, typed, fallback, fallbackLabel, groupInstalled]);
 
   const nav = useListNavigation({
     length: rows.length,
@@ -211,7 +216,7 @@ export function FontCombobox({
           <li className="combobox-foot" aria-hidden="true">
             {onRequestKnown ? (
               <>
-                Type any font&apos;s name, or{" "}
+                {t("fonts.footTypeOrAllowPrefix")}{" "}
                 <button
                   type="button"
                   className="font-suggest"
@@ -221,14 +226,14 @@ export function FontCombobox({
                     onRequestKnown();
                   }}
                 >
-                  allow access
+                  {t("fonts.footAllowAccess")}
                 </button>{" "}
-                to list them
+                {t("fonts.footTypeOrAllowSuffix")}
               </>
             ) : known.length > 0 ? (
-              "Type any installed font\u2019s name"
+              t("fonts.footTypeAnyInstalled")
             ) : (
-              "Any other font installed here works \u2014 type its name"
+              t("fonts.footAnyOtherWorks")
             )}
           </li>
         </ul>

@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 
+import { useT } from "../i18n";
 import { IconChevronLeft, IconChevronRight, IconX } from "./icons";
 
 interface Props {
@@ -27,21 +28,22 @@ export function FindBar({
   onShowFullFile,
   onClear,
 }: Props) {
+  const t = useT();
   return (
     <div className="find-bar">
       <span className="find-term" title={term}>
         {term}
       </span>
       <span className="find-count" role="status">
-        {count === 0 ? "No matches" : `${index + 1} of ${count}`}
+        {count === 0 ? t("common.noMatches") : t("findBar.matchOf", { current: index + 1, total: count })}
       </span>
       <button
         className="btn btn-icon"
         onMouseDown={keepSelection}
         onClick={onPrev}
         disabled={count === 0}
-        title="Previous match (Shift+Enter)"
-        aria-label="Previous match"
+        title={t("findBar.prevMatchTitle")}
+        aria-label={t("findBar.prevMatch")}
       >
         <IconChevronLeft />
       </button>
@@ -50,8 +52,8 @@ export function FindBar({
         onMouseDown={keepSelection}
         onClick={onNext}
         disabled={count === 0}
-        title="Next match (Enter)"
-        aria-label="Next match"
+        title={t("findBar.nextMatchTitle")}
+        aria-label={t("findBar.nextMatch")}
       >
         <IconChevronRight />
       </button>
@@ -60,9 +62,9 @@ export function FindBar({
           className="btn"
           onMouseDown={keepSelection}
           onClick={onShowFullFile}
-          title="Only the changed lines are searched in this view"
+          title={t("findBar.searchFullFileTitle")}
         >
-          Search full file
+          {t("findBar.searchFullFile")}
         </button>
       )}
       <span className="spacer" />
@@ -70,8 +72,8 @@ export function FindBar({
         className="btn btn-icon"
         onMouseDown={keepSelection}
         onClick={onClear}
-        title="Clear (Esc)"
-        aria-label="Clear highlight"
+        title={t("findBar.clearTitle")}
+        aria-label={t("findBar.clearHighlight")}
       >
         <IconX />
       </button>

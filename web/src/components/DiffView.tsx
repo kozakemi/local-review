@@ -19,9 +19,9 @@ import { hunkWordRanges, splitPieces, type Segment } from "../wordDiff";
 import { tokenize, type Token } from "../highlight";
 import { useLangFor } from "../langMap";
 import { LARGE_FILE_LINES, changedLineCount } from "../fileHeight";
+import { type TranslateFn, useT } from "../i18n";
 import { useTheme } from "../theme";
 import type { Comment, CommentType, FileDiff, LineKind, Side } from "../types";
-import { sideLabel as labelForSide } from "../types";
 import { CommentComposer } from "./CommentComposer";
 import { CommentThread, type CommentActions } from "./CommentThread";
 import { FileComments } from "./FileComments";
@@ -78,17 +78,17 @@ function samePropsExceptComments(a: Props, b: Props): boolean {
 }
 
 // A touched file can still have no hunks (pure rename, mode change, empty file); Changed view would render blank.
-function noHunksNote(file: FileDiff): string {
-  if (file.tooLarge) return "Untracked and over 1 MiB, so its content isn't shown.";
+function noHunksNote(file: FileDiff, tr: TranslateFn): string {
+  if (file.tooLarge) return tr("diff.noHunksTooLarge");
   switch (file.status) {
     case "renamed":
-      return "Renamed with no content changes.";
+      return tr("diff.noHunksRenamed");
     case "added":
-      return "Added, with no content — the file is empty.";
+      return tr("diff.noHunksAddedEmpty");
     case "deleted":
-      return "Deleted, and the file was empty.";
+      return tr("diff.noHunksDeletedEmpty");
     default:
-      return "No content changes — only the file's mode changed.";
+      return tr("diff.noHunksModeOnly");
   }
 }
 
@@ -108,6 +108,7 @@ export const DiffView = memo(function DiffView({
   showFullSignal,
   activeComment,
 }: Props) {
+  const t = useT();
   const changedLines = useMemo(() => changedLineCount(file), [file]);
   const stat = useMemo(() => fileStat(file), [file]);
   const isLarge = changedLines > LARGE_FILE_LINES;
@@ -155,7 +156,8 @@ export const DiffView = memo(function DiffView({
   // A gone file falls back to the diff table, whose leftover row still shows the stranded comments.
   const docView = markdown && mdRendered && !missing;
   const canToggleMode = !mediaView && !docView && file.newPath !== "" && !unchanged && !file.tooLarge;
-  const sideLabel = labelForSide(side, headRef);
+  const sideLabel =
+    side === "index" ? t("diff.sideIndex") : side === "worktree" ? t("diff.sideWorkingTree") : headRef;
   const canSplit = canToggleMode && hasTwoSides(file);
   const layout: Layout = canSplit && mode === "changed" ? (layoutPick ?? defaultLayout) : "unified";
   const split = layout === "split";
@@ -304,7 +306,7 @@ export const DiffView = memo(function DiffView({
       try {
         res = await api.file(repo, file.newPath, headRef, side);
       } catch (e) {
-        setLoadError(`Could not load full file: ${(e as Error).message}`);
+        setLoadError(t("diff.loadFullError", { message: (e as Error).message }));
         return;
       }
       // The side moved while this was in flight; the fetch effect owns the refetch.
@@ -418,22 +420,22 @@ export const DiffView = memo(function DiffView({
           {showDown && (
             <button
               className="gap-all"
-              title={`Show ${EXPAND_STEP} lines after the change above`}
+              title={t("diff.showMoreDownTitle", { n: EXPAND_STEP })}
               onClick={() => expand(gap, "head", EXPAND_STEP)}
             >
-              ↓ {EXPAND_STEP} more
+              {t("diff.showMoreDown", { n: EXPAND_STEP })}
             </button>
           )}
           <button className="gap-all" onClick={() => expandAll(gap)}>
-            {hidden === 1 ? "Show 1 hidden line" : `Show all ${hidden} hidden lines`}
+            {t(hidden === 1 ? "diff.showHiddenOne" : "diff.showHiddenOther", { n: hidden })}
           </button>
           {showUp && (
             <button
               className="gap-all"
-              title={`Show ${EXPAND_STEP} lines before the change below`}
+              title={t("diff.showMoreUpTitle", { n: EXPAND_STEP })}
               onClick={() => expand(gap, "tail", EXPAND_STEP)}
             >
-              ↑ {EXPAND_STEP} more
+              {t("diff.showMoreUp", { n: EXPAND_STEP })}
             </button>
           )}
           {r.content && <span className="gap-header">{r.content}</span>}
@@ -480,7 +482,7 @@ export const DiffView = memo(function DiffView({
     return {
       onMouseDown: (e: ReactMouseEvent) => p.commentable && onGutterMouseDown(n, e.shiftKey, e),
       onMouseEnter: () => p.commentable && onGutterMouseEnter(n),
-      title: p.commentable ? "Click, drag, or shift-click to select line(s)" : "",
+      title: p.commentable ? t("diff.gutterSelectTitle") : "",
     };
   }
 
@@ -607,8 +609,10 @@ export const DiffView = memo(function DiffView({
       <div className="thread" onFocus={() => openSelection(range)}>
         <div className="thread-meta">
           <span className="muted">
-            New comment ·{" "}
-            {range.start === range.end ? `L${range.start}` : `L${range.start}–${range.end}`}
+            {t("diff.newComment", {
+              lines:
+                range.start === range.end ? `L${range.start}` : `L${range.start}–${range.end}`,
+            })}
           </span>
         </div>
         <CommentComposer
@@ -655,18 +659,18 @@ export const DiffView = memo(function DiffView({
           {loadError && <div className="error file-error">{loadError}</div>}
           {missing && (
             <div className="binary-note media-body">
-              No longer in {sideLabel} — renamed or deleted.
-              {comments.length > 0 && " The comments below are anchored to where it was."}
+              {comments.length > 0
+                ? t("diff.missingFileWithComments", { side: sideLabel })
+                : t("diff.missingFile", { side: sideLabel })}
             </div>
           )}
           {substituted && (
             <div className="binary-note media-body">
-              Not in {sideLabel} — showing the working-tree copy, which the diff was
-              not computed against.
+              {t("diff.substitutedFile", { side: sideLabel })}
             </div>
           )}
           {!mediaView && !docView && !unchanged && !missing && mode === "changed" && file.hunks.length === 0 && (
-            <div className="binary-note media-body">{noHunksNote(file)}</div>
+            <div className="binary-note media-body">{noHunksNote(file, t)}</div>
           )}
           {mediaView ? (
             <MediaView
@@ -690,7 +694,7 @@ export const DiffView = memo(function DiffView({
                 onSubmitFileComment={submitFileComment}
               />
             ) : (
-              <div className="binary-note media-body">Loading…</div>
+              <div className="binary-note media-body">{t("common.loading")}</div>
             )
           ) : (
             <>

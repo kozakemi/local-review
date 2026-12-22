@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../i18n";
 import {
   EXT_EXTRA,
   LANGUAGES,
@@ -44,6 +45,7 @@ function MappingSection({
   under: LangMap;
   underLabel: string;
 }) {
+  const t = useT();
   const [key, setKey] = useState("");
   const [lang, setLang] = useState("");
   const normalized = normalizeLangKey(key);
@@ -66,7 +68,7 @@ function MappingSection({
     <section className="lang-section" aria-label={title}>
       <h3 className="settings-subhead">{title}</h3>
       {entries.length === 0 ? (
-        <p className="settings-note">No mappings.</p>
+        <p className="settings-note">{t("languagesModal.noMappings")}</p>
       ) : (
         <table className="lang-table">
           <tbody>
@@ -78,13 +80,16 @@ function MappingSection({
                     <code>{pattern(k)}</code>
                     {over !== null && (
                       <span className="lang-over">
-                        over {underLabel}: {languageName(over)}
+                        {t("languagesModal.overLabel", {
+                          under: underLabel,
+                          language: languageName(over),
+                        })}
                       </span>
                     )}
                   </td>
                   <td className="lang-pick">
                     <Combobox
-                      ariaLabel={`Language for ${pattern(k)}`}
+                      ariaLabel={t("languagesModal.languageForPattern", { pattern: pattern(k) })}
                       value={v}
                       options={OPTIONS}
                       onChange={(next) => setLangMapping(scope, k, next)}
@@ -93,7 +98,7 @@ function MappingSection({
                   </td>
                   <td>
                     <button className="btn" onClick={() => removeLangMapping(scope, k)}>
-                      Remove
+                      {t("common.remove")}
                     </button>
                   </td>
                 </tr>
@@ -105,8 +110,8 @@ function MappingSection({
       <div className="lang-add">
         <input
           className="combobox-input lang-key-input"
-          aria-label={`New ${title.toLowerCase()} pattern`}
-          placeholder=".feature or Jenkinsfile"
+          aria-label={t("languagesModal.newPatternAria", { scope: title.toLowerCase() })}
+          placeholder={t("languagesModal.newPatternPlaceholder")}
           value={key}
           onChange={(e) => setKey(e.target.value)}
           onKeyDown={(e) => {
@@ -116,7 +121,7 @@ function MappingSection({
         />
         <div className="lang-pick">
           <Combobox
-            ariaLabel={`New ${title.toLowerCase()} language`}
+            ariaLabel={t("languagesModal.newLanguageAria", { scope: title.toLowerCase() })}
             value={lang}
             options={OPTIONS}
             onChange={setLang}
@@ -124,18 +129,15 @@ function MappingSection({
           />
         </div>
         <button className="btn" onClick={add} disabled={!canAdd}>
-          {map[normalized] ? "Replace" : "Add"}
+          {map[normalized] ? t("common.replace") : t("common.add")}
         </button>
       </div>
       {invalid && (
-        <p className="settings-note lang-invalid">
-          An extension like .feature, or a file name — no spaces, slashes or wildcards past the
-          leading *.
-        </p>
+        <p className="settings-note lang-invalid">{t("languagesModal.invalidPattern")}</p>
       )}
       {full && (
         <p className="settings-note lang-invalid">
-          {title} holds the most mappings there is room for ({MAX_LANG_MAPPINGS}); remove one first.
+          {t("languagesModal.maxMappings", { scope: title, max: MAX_LANG_MAPPINGS })}
         </p>
       )}
     </section>
@@ -143,47 +145,40 @@ function MappingSection({
 }
 
 export function LanguagesModal({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
+  const t = useT();
   const { repo, own, inherited } = useLangMap();
   return (
     <Modal
       onClose={onClose}
-      title="Languages"
+      title={t("languagesModal.title")}
       className="modal-settings"
       actions={
         <button className="btn" onClick={onBack}>
-          Back to settings
+          {t("languagesModal.backToSettings")}
         </button>
       }
     >
       <div className="settings-body lang-body">
-        <p className="settings-note">
-          Pick the grammar a file is highlighted with, by extension (<code>.feature</code>,{" "}
-          <code>.d.ts</code>) or whole file name (<code>Jenkinsfile</code>). A file name beats an
-          extension, and a longer extension beats a shorter one.
-        </p>
+        <p className="settings-note">{t("languagesModal.intro")}</p>
         {repo !== "" && (
           <MappingSection
             scope="repo"
-            title={`This repo (${repo})`}
+            title={t("languagesModal.thisRepo", { repo })}
             map={own}
             under={inherited}
-            underLabel="default"
+            underLabel={t("languagesModal.underDefault")}
           />
         )}
         <MappingSection
           scope="global"
-          title="Every repo"
+          title={t("languagesModal.everyRepo")}
           map={inherited}
           under={{}}
-          underLabel="built-in"
+          underLabel={t("languagesModal.underBuiltIn")}
         />
-        <p className="settings-note">
-          A repo&apos;s <code>.gitattributes</code> can name a language too, as GitHub reads it:{" "}
-          <code>*.feature linguist-language=Gherkin</code>. That beats the mappings for every repo
-          and the built-in ones, but not this repo&apos;s own.
-        </p>
+        <p className="settings-note">{t("languagesModal.gitattributesNote")}</p>
         <details className="lang-builtins">
-          <summary>Built-in mappings ({BUILT_IN.length})</summary>
+          <summary>{t("languagesModal.builtInMappings", { count: BUILT_IN.length })}</summary>
           <table className="lang-table">
             <tbody>
               {BUILT_IN.map(([k, v]) => (

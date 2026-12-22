@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 import { absoluteTime, relativeTime, wasEdited } from "../time";
 
 export function MetaTimestamps({
@@ -9,6 +10,7 @@ export function MetaTimestamps({
   createdAt: string;
   updatedAt: string;
 }) {
+  const t = useT();
   return (
     <>
       <span className="meta-author">{author}</span>
@@ -18,8 +20,8 @@ export function MetaTimestamps({
         </span>
       )}
       {wasEdited(createdAt, updatedAt) && (
-        <span className="muted" title={`edited ${absoluteTime(updatedAt)}`}>
-          (edited)
+        <span className="muted" title={t("comment.editedTitle", { time: absoluteTime(updatedAt) })}>
+          {t("comment.edited")}
         </span>
       )}
     </>

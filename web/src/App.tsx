@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "./i18n";
 import { AddFileModal } from "./components/AddFileModal";
 import { AgentPromptsModal } from "./components/AgentPromptsModal";
 import { CommentRefPopover } from "./components/CommentRefPopover";
@@ -56,6 +57,7 @@ import { LS, getString, setString, writeBasePref } from "./storage";
 import { clamp } from "./util";
 
 export default function App() {
+  const t = useT();
   const {
     repos,
     reposLoaded,
@@ -406,8 +408,8 @@ export default function App() {
           <button
             className="banner-dismiss"
             onClick={() => setError(null)}
-            title="Dismiss"
-            aria-label="Dismiss error"
+            title={t("common.dismiss")}
+            aria-label={t("app.dismissError")}
           >
             <IconX />
           </button>
@@ -417,10 +419,7 @@ export default function App() {
       {/* Not an error: nothing failed, the server just couldn't read the repo to judge staleness. */}
       {review?.annotationError && (
         <div className="warn banner" role="status">
-          <span>
-            {review.annotationError}. Comment staleness and reviewed marks aren’t being
-            checked — what you see is the last saved state.
-          </span>
+          <span>{t("app.annotationError", { error: review.annotationError })}</span>
         </div>
       )}
 
@@ -429,25 +428,25 @@ export default function App() {
         (!reposLoaded ? (
           <div className="empty">
             <span className="spinner" aria-hidden="true" />
-            Loading…
+            {t("common.loading")}
           </div>
         ) : repos.length === 0 ? (
           <EmptyState
             icon={<IconFolder />}
-            title="No git repositories found"
-            hint="local-review serves every git repository directly under the folder it was started with. Restart it with -root pointing at a folder that contains some."
+            title={t("app.noReposTitle")}
+            hint={t("app.noReposHint")}
           />
         ) : branchesLoaded && branches.length === 0 ? (
           <EmptyState
             icon={<IconGitCommit />}
-            title={`${repo} has no commits yet`}
-            hint="There is nothing to review until the repository has at least one commit."
+            title={t("app.noCommitsTitle", { repo })}
+            hint={t("app.noCommitsHint")}
           />
         ) : (
           <EmptyState
             icon={<IconGitBranch />}
-            title="Select a branch to start a review"
-            hint="Pick the head branch you want to review in the toolbar above. The base defaults to the repository's main branch."
+            title={t("app.selectBranchTitle")}
+            hint={t("app.selectBranchHint")}
           />
         ))}
 
@@ -455,7 +454,12 @@ export default function App() {
         <div className="main" ref={mainRef} style={{ gridTemplateColumns }}>
           <aside className={`explorer-column${leftOpen ? "" : " pane-collapsed"}`}>
             {!leftOpen && (
-              <PaneRail label="Files" count={allFiles.length} side="left" onExpand={toggleLeft} />
+              <PaneRail
+                label={t("app.filesPane")}
+                count={allFiles.length}
+                side="left"
+                onExpand={toggleLeft}
+              />
             )}
             {leftOpen && (
               <FileExplorer
@@ -477,7 +481,7 @@ export default function App() {
             className={`resizer${leftOpen ? "" : " resizer-inert"}`}
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize files panel"
+            aria-label={t("app.resizeFilesPanel")}
             aria-valuemin={160}
             aria-valuemax={560}
             aria-valuenow={leftW}
@@ -490,14 +494,14 @@ export default function App() {
               {allFiles.length === 0 && loading && (
                 <div className="empty">
                   <span className="spinner" aria-hidden="true" />
-                  Loading diff…
+                  {t("app.loadingDiff")}
                 </div>
               )}
               {allFiles.length === 0 && !loading && (
                 <EmptyState
                   icon={<IconFileDiff />}
-                  title="No changes to review"
-                  hint="Nothing differs between the two ends of this comparison. Widen it from the toolbar — a different base, an earlier commit to start from, or the staged / working-tree side."
+                  title={t("app.noChangesTitle")}
+                  hint={t("app.noChangesHint")}
                 />
               )}
               <CommentIdsContext.Provider value={commentIds}>
@@ -550,7 +554,7 @@ export default function App() {
             className={`resizer${rightOpen ? "" : " resizer-inert"}`}
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize comments panel"
+            aria-label={t("app.resizeCommentsPanel")}
             aria-valuemin={220}
             aria-valuemax={640}
             aria-valuenow={rightW}
@@ -561,7 +565,7 @@ export default function App() {
           <aside className={`side-column${rightOpen ? "" : " pane-collapsed"}`}>
             {!rightOpen && (
               <PaneRail
-                label="Comments"
+                label={t("app.commentsPane")}
                 count={comments.length}
                 side="right"
                 onExpand={toggleRight}
@@ -661,7 +665,7 @@ export default function App() {
       {pendingDelete.pending !== null && (
         <UndoToast
           key={pendingDelete.pending}
-          message={`Deleted comment #${pendingDelete.pending}`}
+          message={t("app.deletedComment", { id: pendingDelete.pending })}
           onUndo={pendingDelete.undo}
         />
       )}

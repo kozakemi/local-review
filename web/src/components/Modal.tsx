@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useT } from "../i18n";
 import { useFocusTrap } from "../useFocusTrap";
 
 interface Props {
@@ -24,6 +25,7 @@ export function Modal({
   close = "button",
   children,
 }: Props) {
+  const t = useT();
   const trapRef = useFocusTrap<HTMLDivElement>(true);
   const pressedBackdrop = useRef(false);
   const titleId = useId();
@@ -69,7 +71,7 @@ export function Modal({
               data-autofocus={close === "autofocus" ? "" : undefined}
               onClick={onClose}
             >
-              Close
+              {t("common.close")}
             </button>
           )}
         </div>

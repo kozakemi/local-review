@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type RefObject } from "react";
+import { useT } from "../i18n";
 import { IconX } from "./icons";
 
 interface Props {
@@ -25,6 +26,7 @@ export function SearchInput({
   autoFocus,
   emptyEscape = "blur",
 }: Props) {
+  const t = useT();
   const ownRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? ownRef;
 
@@ -60,8 +62,8 @@ export function SearchInput({
         <button
           type="button"
           className="search-clear"
-          aria-label="Clear search"
-          title="Clear search"
+          aria-label={t("common.clearSearch")}
+          title={t("common.clearSearch")}
           onClick={() => {
             onChange("");
             ref.current?.focus();

@@ -1,6 +1,8 @@
+import { useT } from "../i18n";
 import { UNDO_MS } from "../useUndoableDelete";
 
 export function UndoToast({ message, onUndo }: { message: string; onUndo: () => void }) {
+  const t = useT();
   return (
     <div
       className="toast"
@@ -9,7 +11,7 @@ export function UndoToast({ message, onUndo }: { message: string; onUndo: () => 
     >
       <span>{message}</span>
       <button className="toast-action" onClick={onUndo}>
-        Undo
+        {t("common.undo")}
       </button>
       <div className="toast-timer" aria-hidden="true" />
     </div>

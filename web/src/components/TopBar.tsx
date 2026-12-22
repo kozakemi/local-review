@@ -1,3 +1,4 @@
+import { useT, type TranslateFn } from "../i18n";
 import { Combobox, type ComboOption } from "./Combobox";
 import { DiffStatBadge } from "./DiffStatBadge";
 import { IconRefresh, IconSettings, IconTrash } from "./icons";
@@ -34,36 +35,35 @@ export interface Selection {
 function fromRelevant(s: Selection): boolean {
   return s.commitCount > 1 || s.from !== "all";
 }
-function fromDisabledTitle(s: Selection): string | undefined {
+function fromDisabledTitle(s: Selection, t: TranslateFn): string | undefined {
   if (fromRelevant(s)) return undefined;
   return s.commitCount === 0
-    ? "The branch has no commits of its own over the base, so there is nowhere to start from"
-    : "The branch has one commit, so starting from it is the whole branch";
+    ? t("topBar.fromDisabledNoCommits")
+    : t("topBar.fromDisabledOneCommit");
 }
-
-const SIDE_OPTIONS: { value: Side; label: string; title: string; disabled?: boolean }[] = [
-  { value: "head", label: "Committed", title: "Only what's committed on the branch" },
-  { value: "index", label: "Staged", title: "Committed, plus what you've staged" },
-  {
-    value: "worktree",
-    label: "Working tree",
-    title: "Committed, plus every edit on disk — staged, unstaged and untracked",
-  },
-];
 
 // merge-base(head, head) is head, so Committed is empty by construction; useReview already
 // forces an uncommitted side, so this dims the option the reviewer can no longer be on.
-function sideOptions(s: Selection): typeof SIDE_OPTIONS {
-  if (!s.baseIsHead) return SIDE_OPTIONS;
-  return SIDE_OPTIONS.map((o) =>
-    o.value === "head"
-      ? {
-          ...o,
-          disabled: true,
-          title: `${s.head} is its own base, so there are no committed changes to compare — pick a different base branch to review them`,
-        }
-      : o
-  );
+function sideOptions(
+  s: Selection,
+  t: TranslateFn
+): { value: Side; label: string; title: string; disabled?: boolean }[] {
+  return [
+    {
+      value: "head",
+      label: t("topBar.sideCommitted"),
+      disabled: s.baseIsHead,
+      title: s.baseIsHead
+        ? t("topBar.sideCommittedDisabledTitle", { head: s.head })
+        : t("topBar.sideCommittedTitle"),
+    },
+    { value: "index", label: t("topBar.sideStaged"), title: t("topBar.sideStagedTitle") },
+    {
+      value: "worktree",
+      label: t("topBar.sideWorkingTree"),
+      title: t("topBar.sideWorkingTreeTitle"),
+    },
+  ];
 }
 
 export interface TopBarActions {
@@ -91,38 +91,45 @@ interface Props {
   status: TopBarStatus;
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 // Both ends spelled out, since no control says what they resolve to — nor that a picked "from"
 // commit's own changes are included (the before side is its parent).
-function rangeLines(s: Selection, st: TopBarStatus): string {
+function rangeLines(s: Selection, st: TopBarStatus, t: TranslateFn): string {
   const sha = st.baseSha ? `${st.baseSha.slice(0, 7)} — ` : "";
   const from =
     s.from === "all"
-      ? `${sha}the merge-base with ${s.base || "the main branch"}, so the diff is everything ${s.head} adds`
-      : `${sha}the parent of ${s.from.slice(0, 7)}, so that commit's own changes are included`;
+      ? t("topBar.rangeMergeBase", {
+          sha,
+          base: s.base || t("topBar.rangeMainBranch"),
+          head: s.head,
+        })
+      : t("topBar.rangeCommitParent", { sha, commit: s.from.slice(0, 7) });
   const to =
     s.side === "worktree"
-      ? "your working tree — staged and unstaged edits, plus untracked files"
+      ? t("topBar.rangeWorkingTree")
       : s.side === "index"
-        ? "the git index — staged changes only"
-        : `${s.head}${st.shortSha ? ` at ${st.shortSha}` : ""}`;
-  return `From: ${from}\nTo: ${to}`;
+        ? t("topBar.rangeIndex")
+        : st.shortSha
+          ? t("topBar.rangeHeadAt", { head: s.head, sha: st.shortSha })
+          : s.head;
+  return `${t("topBar.rangeFrom", { from })}\n${t("topBar.rangeTo", { to })}`;
 }
 
-function compareTitle(s: Selection, st: TopBarStatus): string {
-  return `${rangeLines(s, st)}\n${plural(st.fileCount, "file")} changed`;
+function compareTitle(s: Selection, st: TopBarStatus, t: TranslateFn): string {
+  const filesChanged = t(
+    st.fileCount === 1 ? "topBar.filesChangedOne" : "topBar.filesChangedOther",
+    { n: st.fileCount }
+  );
+  return `${rangeLines(s, st, t)}\n${filesChanged}`;
 }
 
 // Same range, plus what the count excludes: the synthetic cards for files opened only to comment on.
-function fileCountTitle(s: Selection, st: TopBarStatus): string {
-  return `${compareTitle(s, st)}\nA file opened only to comment on isn't counted`;
+function fileCountTitle(s: Selection, st: TopBarStatus, t: TranslateFn): string {
+  return `${compareTitle(s, st, t)}\n${t("topBar.fileCountExcludedNote")}`;
 }
 
 // The top toolbar: the selection cluster, the review's readout and actions, and the settings gear.
 export function TopBar({ selection: s, actions, status }: Props) {
+  const t = useT();
   return (
     <header className="topbar">
       <div className="topbar-side">
@@ -142,19 +149,19 @@ export function TopBar({ selection: s, actions, status }: Props) {
             <span className="crumb-static">{s.repo}</span>
           ) : (
             <Combobox
-              ariaLabel="repository"
+              ariaLabel={t("topBar.repository")}
               value={s.repo}
               options={s.repoOptions}
               onChange={s.onRepoChange}
               disabled={s.loading}
-              emptyText="(none found)"
+              emptyText={t("topBar.noneFound")}
             />
           )}
           <span className="crumb-sep" aria-hidden="true">
             /
           </span>
           <Combobox
-            ariaLabel="head branch"
+            ariaLabel={t("topBar.headBranch")}
             value={s.head}
             options={s.headOptions}
             onChange={s.onHeadChange}
@@ -164,7 +171,7 @@ export function TopBar({ selection: s, actions, status }: Props) {
             →
           </span>
           <Combobox
-            ariaLabel="base branch"
+            ariaLabel={t("topBar.baseBranch")}
             value={s.base}
             options={s.baseOptions}
             onChange={s.onBaseChange}
@@ -173,15 +180,12 @@ export function TopBar({ selection: s, actions, status }: Props) {
         </div>
         {/* The range as a phrase, "from … to …": neither knob names a ref, so it sits apart from the crumbs. */}
         <div className="topbar-group range">
-          <span
-            className="range-word"
-            title="Start the diff at one of the branch's own commits — that commit's own changes are included, so picking the oldest one is the same as All."
-          >
-            from
+          <span className="range-word" title={t("topBar.fromTitle")}>
+            {t("topBar.from")}
           </span>
-          <span title={fromDisabledTitle(s)}>
+          <span title={fromDisabledTitle(s, t)}>
             <Combobox
-              ariaLabel="diff from"
+              ariaLabel={t("topBar.diffFrom")}
               value={s.from}
               options={s.fromOptions}
               onChange={s.onFromChange}
@@ -189,23 +193,14 @@ export function TopBar({ selection: s, actions, status }: Props) {
               rangePreview
             />
           </span>
-          <span
-            className="range-word"
-            title="Where the diff ends: what's committed on the branch, or the index or working tree on top of it"
-          >
-            to
+          <span className="range-word" title={t("topBar.toTitle")}>
+            {t("topBar.to")}
           </span>
-          <span
-            title={
-              s.headIsCurrent
-                ? undefined
-                : "Staged and working-tree changes are only available when reviewing the branch you have checked out"
-            }
-          >
+          <span title={s.headIsCurrent ? undefined : t("topBar.sideUnavailableTitle")}>
             <ViewToggle
-              ariaLabel="diff side"
+              ariaLabel={t("topBar.diffSide")}
               value={s.side}
-              options={sideOptions(s)}
+              options={sideOptions(s, t)}
               onChange={s.onSideChange}
               disabled={s.loading || !s.headIsCurrent}
             />
@@ -214,8 +209,8 @@ export function TopBar({ selection: s, actions, status }: Props) {
             className={`btn btn-icon${s.loading ? " is-loading" : ""}`}
             onClick={s.onReload}
             disabled={s.loading || !s.repo || !s.head}
-            title={s.loading ? "Loading…" : "Re-run the review to pick up new commits"}
-            aria-label="Reload"
+            title={s.loading ? t("common.loading") : t("topBar.reloadTitle")}
+            aria-label={t("topBar.reload")}
             aria-busy={s.loading}
           >
             <IconRefresh />
@@ -227,31 +222,35 @@ export function TopBar({ selection: s, actions, status }: Props) {
           <>
             {/* Only the count: the sha and side are already on screen; what the ends resolve to is its title. */}
             <div className="topbar-readout">
-              <span title={fileCountTitle(s, status)}>{plural(status.fileCount, "file")}</span>
-              <DiffStatBadge stat={status.stat} title="Lines added and removed in this diff" />
+              <span title={fileCountTitle(s, status, t)}>
+                {t(status.fileCount === 1 ? "topBar.fileCountOne" : "topBar.fileCountOther", {
+                  n: status.fileCount,
+                })}
+              </span>
+              <DiffStatBadge stat={status.stat} title={t("topBar.diffStatTitle")} />
             </div>
             <div className="topbar-group">
               <button
                 className="btn"
                 onClick={actions.onShowPrompts}
-                title="Copyable, editable prompts: hand a coding agent this review to address, or have an agent review the branch itself"
+                title={t("topBar.agentPromptsTitle")}
               >
-                Agent prompts
+                {t("topBar.agentPrompts")}
               </button>
               <button
                 className="btn"
                 onClick={actions.onShowExport}
-                title="Exports unresolved threads"
+                title={t("topBar.exportTitle")}
               >
-                Export ({status.openCommentCount})
+                {t("topBar.export", { count: status.openCommentCount })}
               </button>
               {/* `.btn.danger` outranks `.btn-icon` on color, so the destructive one stays red, not muted. */}
               <button
                 className="btn btn-icon danger"
                 onClick={actions.onReset}
                 disabled={!status.canReset}
-                title="Delete all comments, unmark all reviewed files, and clear the summary"
-                aria-label="Reset review"
+                title={t("topBar.resetReviewTitle")}
+                aria-label={t("topBar.resetReview")}
               >
                 <IconTrash />
               </button>
@@ -261,8 +260,8 @@ export function TopBar({ selection: s, actions, status }: Props) {
         <button
           className="btn btn-icon"
           onClick={actions.onShowSettings}
-          title="Settings — theme, keyboard shortcuts (?)"
-          aria-label="Settings"
+          title={t("topBar.settingsTitle")}
+          aria-label={t("topBar.settings")}
         >
           <IconSettings />
         </button>

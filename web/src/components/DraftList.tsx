@@ -1,16 +1,26 @@
 import { type FileDraft, type FileDraftTarget, discardDraft, isListedDraft, useDrafts } from "../drafts";
+import { type MessageKey, type TranslateFn, useT } from "../i18n";
+import type { CommentType } from "../types";
 import { IconX } from "./icons";
 
-function where(t: FileDraftTarget): string {
+const COMMENT_TYPE_KEYS: Record<CommentType, MessageKey> = {
+  general: "comment.typeGeneral",
+  bug: "comment.typeBug",
+  suggestion: "comment.typeSuggestion",
+  question: "comment.typeQuestion",
+  nit: "comment.typeNit",
+};
+
+function where(t: FileDraftTarget, tr: TranslateFn): string {
   switch (t.kind) {
     case "line":
       return t.startLine === t.endLine ? `L${t.startLine}` : `L${t.startLine}–${t.endLine}`;
     case "file":
-      return "file comment";
+      return tr("drafts.fileComment");
     case "reply":
-      return `reply to #${t.commentId}`;
+      return tr("drafts.replyTo", { id: t.commentId });
     case "edit":
-      return `edit of #${t.commentId}`;
+      return tr("drafts.editOf", { id: t.commentId });
   }
 }
 
@@ -56,12 +66,13 @@ export function DraftList({
   fileOrder: string[];
   onJump: (draft: FileDraft) => void;
 }) {
+  const t = useT();
   const drafts = [...useDrafts().values()].filter(isListedDraft);
   if (drafts.length === 0) return null;
   return (
-    <section className="draft-list" aria-label="Unposted comments">
+    <section className="draft-list" aria-label={t("drafts.ariaLabel")}>
       <h2>
-        Drafts <span className="muted">({drafts.length})</span>
+        {t("drafts.title")} <span className="muted">({drafts.length})</span>
       </h2>
       {byFile(drafts, fileOrder).map((group) => (
         <div key={group.path} className="comment-file-group">
@@ -72,14 +83,14 @@ export function DraftList({
             <div key={d.key} className="comment-nav-item">
               <button
                 className="comment-nav draft-nav"
-                title="Not posted yet — click to go back to it"
+                title={t("drafts.notPostedTitle")}
                 onClick={() => onJump(d)}
               >
                 <div className="comment-meta">
                   {d.target.kind !== "reply" && (
-                    <span className={`badge badge-${d.type}`}>{d.type}</span>
+                    <span className={`badge badge-${d.type}`}>{t(COMMENT_TYPE_KEYS[d.type])}</span>
                   )}
-                  <span className="muted">{where(d.target)}</span>
+                  <span className="muted">{where(d.target, t)}</span>
                 </div>
                 <div className="comment-preview draft-preview">
                   {d.body.replace(/\s+/g, " ").trim()}
@@ -87,8 +98,8 @@ export function DraftList({
               </button>
               <button
                 className="comment-nav-delete"
-                title="Discard draft"
-                aria-label="Discard draft"
+                title={t("drafts.discardDraft")}
+                aria-label={t("drafts.discardDraft")}
                 onClick={() => discardDraft(d.key)}
               >
                 <IconX />

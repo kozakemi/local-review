@@ -1,11 +1,20 @@
 import type { DiffStat } from "../diffStats";
 import type { Layout } from "../diffRows";
+import { type MessageKey, useT } from "../i18n";
 import type { FileStatus } from "../types";
 import { Chevron } from "./Chevron";
 import { CommentCount } from "./CommentCount";
 import { CopyButton } from "./CopyButton";
 import { DiffStatBadge } from "./DiffStatBadge";
 import { ViewToggle } from "./ViewToggle";
+
+const FILE_STATUS_KEYS: Record<FileStatus, MessageKey> = {
+  added: "fileHeader.statusAdded",
+  modified: "fileHeader.statusModified",
+  deleted: "fileHeader.statusDeleted",
+  renamed: "fileHeader.statusRenamed",
+  unchanged: "fileHeader.statusUnchanged",
+};
 
 interface Props {
   status: FileStatus;
@@ -55,85 +64,87 @@ export function FileHeader({
   layout,
   onLayout,
 }: Props) {
+  const t = useT();
+  const toggleLabel = collapsed ? t("fileHeader.expandFile") : t("fileHeader.collapseFile");
   return (
     <div className="file-header">
       <button
         className="file-toggle"
         onClick={onToggleCollapsed}
         aria-expanded={!collapsed}
-        aria-label={collapsed ? "Expand file" : "Collapse file"}
-        title={collapsed ? "Expand file" : "Collapse file"}
+        aria-label={toggleLabel}
+        title={toggleLabel}
       >
         <Chevron open={!collapsed} />
       </button>
-      <span className={`status status-${status}`}>{status}</span>
+      <span className={`status status-${status}`}>{t(FILE_STATUS_KEYS[status])}</span>
       <span className="file-path" title={path}>
         {path}
       </span>
       <CopyButton
         icon
         className="btn-icon copy-icon"
-        idleLabel="Copy path"
-        title="Copy the file path"
+        idleLabel={t("fileHeader.copyPath")}
+        title={t("fileHeader.copyPathTitle")}
         text={path}
       />
       {generated && (
-        <span className="gen-badge" title="Generated file — starts collapsed">
-          generated
+        <span className="gen-badge" title={t("fileHeader.generatedTitle")}>
+          {t("fileHeader.generated")}
         </span>
       )}
       <DiffStatBadge stat={stat} />
       {openCount > 0 && <CommentCount n={openCount} />}
-      <label className="viewed-check" title="Mark file as reviewed">
+      <label className="viewed-check" title={t("fileHeader.markAsReviewed")}>
         <input type="checkbox" checked={reviewed} onChange={(e) => onToggleReviewed(e.target.checked)} />
-        Reviewed
+        {t("fileHeader.reviewed")}
       </label>
       {svg && (
         <ViewToggle
-          ariaLabel="SVG view"
+          ariaLabel={t("fileHeader.svgView")}
           value={svgAsImage ? "image" : "text"}
           onChange={(v) => onSvgAsImage(v === "image")}
           options={[
-            { value: "text", label: "Text" },
-            { value: "image", label: "Image" },
+            { value: "text", label: t("fileHeader.svgText") },
+            { value: "image", label: t("fileHeader.svgImage") },
           ]}
         />
       )}
       {markdown && (
         <ViewToggle
-          ariaLabel="Markdown view"
+          ariaLabel={t("fileHeader.markdownView")}
           value={mdRendered ? "rendered" : "code"}
           onChange={(v) => onMdRendered(v === "rendered")}
           options={[
-            { value: "code", label: "Code" },
-            { value: "rendered", label: "Rendered" },
+            { value: "code", label: t("fileHeader.markdownCode") },
+            { value: "rendered", label: t("fileHeader.markdownRendered") },
           ]}
         />
       )}
       {showLayoutToggle && (
         <ViewToggle
-          ariaLabel="Diff layout"
+          ariaLabel={t("fileHeader.diffLayout")}
           value={layout}
           onChange={onLayout}
           options={[
-            { value: "unified", label: "Unified" },
+            { value: "unified", label: t("fileHeader.layoutUnified") },
             {
               value: "split",
-              label: "Split",
+              label: t("fileHeader.layoutSplit"),
               disabled: mode === "full",
-              title: mode === "full" ? "Full view shows the new file only" : undefined,
+              title: mode === "full" ? t("fileHeader.splitDisabledFull") : undefined,
             },
           ]}
         />
       )}
       {showModeToggle && (
         <ViewToggle
-          ariaLabel="Diff view"
+          ariaLabel={t("fileHeader.diffView")}
           value={mode}
           onChange={onSwitchMode}
           options={[
-            { value: "changed", label: "Changed" },
-            { value: "full", label: "Full" },
+            { value: "changed", label: t("fileHeader.modeChanged") },
+            { value: "full", label: t("fileHeader.modeFull") },
           ]}
         />
       )}

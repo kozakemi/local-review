@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { useT } from "./i18n";
 import { mergeFiles } from "./mergeFiles";
 import { type ComboOption } from "./components/Combobox";
 import type {
@@ -43,6 +44,7 @@ function keepIfSameSet(prev: Set<string>, next: string[]): Set<string> {
 
 // The review data layer: repo/branch/diff-scope selection, create + resume, the diff and SSE refetches, reviewed marks.
 export function useReview() {
+  const t = useT();
   const [repos, setRepos] = useState<Repo[]>([]);
   const [reposLoaded, setReposLoaded] = useState(false);
   const [repo, setRepo] = useState("");
@@ -486,36 +488,50 @@ export function useReview() {
   const shortSha = review?.headSha.slice(0, 7);
   const repoOptions = useMemo<ComboOption[]>(
     () => repos.map((r) => ({ value: r.name, label: r.name, hint: relativeDay(r.lastActivity) })),
-    [repos]
+    [repos, t]
   );
   const localBranches = useMemo(() => branches.filter((b) => !b.isRemote), [branches]);
   const headOptions = useMemo<ComboOption[]>(
-    () => localBranches.map((b) => ({ value: b.name, label: b.name, hint: branchHint(b, b.isCurrent && "current") })),
-    [localBranches]
+    () =>
+      localBranches.map((b) => ({
+        value: b.name,
+        label: b.name,
+        hint: branchHint(b, b.isCurrent && t("review.branchCurrent")),
+      })),
+    [localBranches, t]
   );
   // Head is a valid base only while an uncommitted side shows (the committed range would be empty). The
   // `base === head` clause keeps an already-set value labelled: Combobox blanks a value missing from its options.
   const baseOptions = useMemo<ComboOption[]>(() => {
     const offerHead = effectiveUncommitted || base === head;
-    const opts: ComboOption[] = [{ value: "", label: `auto${mainBranch ? ` (${mainBranch})` : ""}` }];
+    const opts: ComboOption[] = [
+      {
+        value: "",
+        label: mainBranch ? t("review.baseAutoBranch", { branch: mainBranch }) : t("review.baseAuto"),
+      },
+    ];
     for (const b of localBranches) {
       if (b.name === head && !offerHead) continue;
-      opts.push({ value: b.name, label: b.name, hint: branchHint(b, b.isMain && "main") });
+      opts.push({
+        value: b.name,
+        label: b.name,
+        hint: branchHint(b, b.isMain && t("review.branchMain")),
+      });
     }
     for (const b of branches.filter((b) => b.isRemote)) {
       opts.push({
         value: b.name,
         label: b.name,
-        hint: branchHint(b, b.isMain && "main"),
-        group: "remote (last fetched)",
+        hint: branchHint(b, b.isMain && t("review.branchMain")),
+        group: t("review.remoteGroup"),
       });
     }
     return opts;
-  }, [branches, localBranches, mainBranch, head, base, effectiveUncommitted]);
+  }, [branches, localBranches, mainBranch, head, base, effectiveUncommitted, t]);
   // The commits are `rail` options (the range preview's timeline); All is not, which tells the preview a pick of it includes them all.
   const fromOptions = useMemo<ComboOption[]>(() => {
     const opts: ComboOption[] = [
-      { value: "all", label: "All (whole branch)" },
+      { value: "all", label: t("review.fromAll") },
       ...commits.map((c) => ({
         value: c.sha,
         label: `${c.shortSha}  ${c.subject}`,
@@ -526,10 +542,15 @@ export function useReview() {
     // A pick that slid out of the COMMIT_LIMIT window keeps its view (see fromWasRemoved), and Combobox blanks a
     // value missing from its options — so append it, last, since it's older than every commit listed.
     if (from !== "all" && !commits.some((c) => c.sha === from)) {
-      opts.push({ value: from, label: from.slice(0, 7), hint: "picked earlier", rail: true });
+      opts.push({
+        value: from,
+        label: from.slice(0, 7),
+        hint: t("review.pickedEarlier"),
+        rail: true,
+      });
     }
     return opts;
-  }, [commits, from]);
+  }, [commits, from, t]);
 
   return {
     repos,

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { api } from "../api";
-import { sideLabel, type Comment, type CommentType, type FileDiff, type Side } from "../types";
+import { useT } from "../i18n";
+import type { Comment, CommentType, FileDiff, Side } from "../types";
 import { FileComments } from "./FileComments";
 
 // One side of the pair. The blob can 404 (a comment outliving a renamed image); callers key it
@@ -53,11 +54,13 @@ export function MediaView({
   renderThread,
   onSubmitFileComment,
 }: Props) {
+  const t = useT();
   const showBefore = file.status !== "added" && file.oldPath && baseRef;
   const showAfter = file.status !== "deleted" && file.newPath;
   const beforeSrc = api.blobURL(repo, file.oldPath, baseRef);
   const afterSrc = api.blobURL(repo, file.newPath, headRef, side);
-  const afterSide = sideLabel(side, headRef);
+  const afterSide =
+    side === "index" ? t("diff.sideIndex") : side === "worktree" ? t("diff.sideWorkingTree") : headRef;
   return (
     <div className="media-body">
       {asImage ? (
@@ -65,24 +68,24 @@ export function MediaView({
           {showBefore && (
             <ImageSide
               key={`${file.status}:${beforeSrc}`}
-              label="before"
+              label={t("media.before")}
               src={beforeSrc}
-              alt={`${file.oldPath} (before)`}
-              absent="Not in the base revision."
+              alt={t("media.altBefore", { path: file.oldPath })}
+              absent={t("media.absentBase")}
             />
           )}
           {showAfter && (
             <ImageSide
               key={`${file.status}:${afterSrc}`}
-              label="after"
+              label={t("media.after")}
               src={afterSrc}
-              alt={`${file.newPath} (after)`}
-              absent={`No longer in ${afterSide} — renamed or deleted.`}
+              alt={t("media.altAfter", { path: file.newPath })}
+              absent={t("media.absentAfter", { side: afterSide })}
             />
           )}
         </div>
       ) : (
-        <div className="binary-note">Binary file — no preview</div>
+        <div className="binary-note">{t("media.binaryNoPreview")}</div>
       )}
       <FileComments
         path={file.newPath || file.oldPath}

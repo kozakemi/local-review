@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { relativeDay } from "./time";
+import { setLocalePref } from "./i18n";
+import { absoluteTime, relativeDay, relativeTime } from "./time";
 
 // The date the repo picker's order rests on, formatted the way it's ordered: by day.
 const dayOffset = (days: number): string => {
@@ -35,5 +36,31 @@ describe("relativeDay", () => {
     for (const bad of ["", "not-a-date", "2024", "2024-03"]) {
       expect(relativeDay(bad)).toBe("");
     }
+  });
+
+  it("formats absolute dates using the active locale", () => {
+    setLocalePref("ja");
+    const jaDate = relativeDay("2024-03-04");
+    expect(jaDate).toContain("2024");
+    setLocalePref("en");
+    const enDate = relativeDay("2024-03-04");
+    expect(enDate).toContain("2024");
+    expect(jaDate).not.toBe(enDate);
+  });
+});
+
+describe("relativeTime / absoluteTime", () => {
+  it("formats recent timestamps", () => {
+    const now = Date.now();
+    expect(relativeTime(new Date(now - 5_000).toISOString())).toBe("just now");
+    expect(relativeTime(new Date(now - 5 * 60_000).toISOString())).toBe("5m ago");
+    expect(relativeTime(new Date(now - 3 * 3600_000).toISOString())).toBe("3h ago");
+    expect(relativeTime(new Date(now - 2 * 86400_000).toISOString())).toBe("2d ago");
+  });
+
+  it("formats absoluteTime with the active locale", () => {
+    const iso = "2024-03-04T12:30:00.000Z";
+    expect(absoluteTime(iso)).toContain("2024");
+    expect(absoluteTime("")).toBe("");
   });
 });

@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 import type { Comment } from "../types";
 import { Chevron } from "./Chevron";
 
@@ -16,13 +17,15 @@ interface Props {
 }
 
 export function AnchorBadge({ comment, compact = false, onToggle, expanded = false }: Props) {
+  const t = useT();
   if (comment.anchorStatus === "moved") {
+    const origin = origLabel(comment);
     return (
       <>
-        <span className="badge badge-moved" title={`moved from ${origLabel(comment)}`}>
-          moved
+        <span className="badge badge-moved" title={t("comment.movedTitle", { origin })}>
+          {t("comment.moved")}
         </span>
-        {!compact && <span className="muted">was {origLabel(comment)}</span>}
+        {!compact && <span className="muted">{t("comment.movedWas", { origin })}</span>}
       </>
     );
   }
@@ -33,16 +36,16 @@ export function AnchorBadge({ comment, compact = false, onToggle, expanded = fal
           className="badge badge-outdated badge-toggle"
           onClick={onToggle}
           aria-expanded={expanded}
-          title={expanded ? "Hide original code" : "Show original code"}
+          title={expanded ? t("comment.hideOriginalCode") : t("comment.showOriginalCode")}
         >
-          outdated
+          {t("comment.outdated")}
           <Chevron open={expanded} size={8} />
         </button>
       );
     }
     return (
-      <span className="badge badge-outdated" title="the commented code no longer exists at head">
-        outdated
+      <span className="badge badge-outdated" title={t("comment.outdatedTitle")}>
+        {t("comment.outdated")}
       </span>
     );
   }

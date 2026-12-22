@@ -1,4 +1,4 @@
-import type { CommentFilter, TypeFilter } from "../commentFilter";
+import type { CommentFilter, StatusFilter, TypeFilter } from "../commentFilter";
 import {
   ANY,
   NO_FILTER,
@@ -11,7 +11,8 @@ import type { CommentSort } from "../commentSort";
 import { COMMENT_SORTS, sortTimestamp } from "../commentSort";
 import { turnOf } from "../commentTurn";
 import { type FileDraft, useEditedCommentIds } from "../drafts";
-import type { Comment } from "../types";
+import { type MessageKey, useT } from "../i18n";
+import type { Comment, CommentType } from "../types";
 import { effectivePath } from "../types";
 import { Combobox } from "./Combobox";
 import { CommentPreview } from "./CommentPreview";
@@ -19,6 +20,29 @@ import { DraftList } from "./DraftList";
 import { HighlightMatch } from "./HighlightMatch";
 import { IconX } from "./icons";
 import { SearchInput } from "./SearchInput";
+
+const SORT_KEYS: Record<CommentSort, MessageKey> = {
+  file: "commentsPanel.sortFile",
+  started: "commentsPanel.sortStarted",
+  activity: "commentsPanel.sortActivity",
+};
+
+const STATUS_KEYS: Record<StatusFilter, MessageKey> = {
+  [ANY]: "commentsPanel.statusAny",
+  open: "commentsPanel.statusOpen",
+  resolved: "commentsPanel.statusResolved",
+  outdated: "commentsPanel.statusOutdated",
+  "awaiting-you": "commentsPanel.statusAwaitingYou",
+  "awaiting-them": "commentsPanel.statusAwaitingAgent",
+};
+
+const TYPE_KEYS: Record<CommentType, MessageKey> = {
+  general: "comment.typeGeneral",
+  bug: "comment.typeBug",
+  suggestion: "comment.typeSuggestion",
+  question: "comment.typeQuestion",
+  nit: "comment.typeNit",
+};
 
 interface Props {
   // Already filtered and sorted — the same list the n/p shortcuts step through.
@@ -64,6 +88,7 @@ export function CommentsPanel({
   fileOrder,
   onDelete,
 }: Props) {
+  const t = useT();
   const edited = useEditedCommentIds();
   const narrowed = isFiltered(filter);
   const needle = queryNeedle(filter.query);
@@ -71,34 +96,42 @@ export function CommentsPanel({
   const authorOptions =
     filter.author === ANY || authors.includes(filter.author) ? authors : [...authors, filter.author];
   const awaitingFilter = filter.status === "awaiting-you";
+  const sortOptions = COMMENT_SORTS.map((o) => ({ value: o.value, label: t(SORT_KEYS[o.value]) }));
+  const statusOptions = STATUS_FILTERS.map((o) => ({ value: o.value, label: t(STATUS_KEYS[o.value]) }));
+  const typeOptions = TYPE_FILTERS.map((o) => ({
+    value: o.value,
+    label: o.value === ANY ? t("commentsPanel.typeAny") : t(TYPE_KEYS[o.value]),
+  }));
   return (
     <div className="comments-panel">
       <DraftList fileOrder={fileOrder} onJump={onJumpToDraft} />
       <div className="comments-panel-header">
         <div className="comments-title">
           <h2>
-            Comments{" "}
-            <span className="muted">({narrowed ? `${comments.length} of ${total}` : total})</span>
+            {t("commentsPanel.title")}{" "}
+            <span className="muted">
+              ({narrowed ? t("commentsPanel.filteredCount", { shown: comments.length, total }) : total})
+            </span>
           </h2>
           {/* Stays while its filter is on, even at zero, or answering the last thread strands you with the toggle gone. */}
           {(awaitingYou > 0 || awaitingFilter) && (
             <button
               className="awaiting-toggle"
               aria-pressed={awaitingFilter}
-              title="Threads whose latest comment or reply isn't yours"
+              title={t("commentsPanel.awaitingYouTitle")}
               onClick={() =>
                 onFilterChange({ ...filter, status: awaitingFilter ? ANY : "awaiting-you" })
               }
             >
-              {awaitingYou} awaiting you
+              {t("commentsPanel.awaitingYou", { count: awaitingYou })}
             </button>
           )}
         </div>
         {total > 0 && (
           <Combobox
-            ariaLabel="Sort comments"
+            ariaLabel={t("commentsPanel.sortAriaLabel")}
             value={sort}
-            options={COMMENT_SORTS}
+            options={sortOptions}
             onChange={(v) => onSortChange(v as CommentSort)}
             floating
           />
@@ -109,33 +142,33 @@ export function CommentsPanel({
           <SearchInput
             value={filter.query}
             onChange={(query) => onFilterChange({ ...filter, query })}
-            ariaLabel="Search comments"
-            placeholder="Search comments…"
+            ariaLabel={t("commentsPanel.searchAriaLabel")}
+            placeholder={t("commentsPanel.searchPlaceholder")}
           />
         </div>
       )}
       {total > 0 && (
         <div className="comments-filter">
           <Combobox
-            ariaLabel="Filter by status"
+            ariaLabel={t("commentsPanel.filterStatusAria")}
             value={filter.status}
-            options={STATUS_FILTERS}
+            options={statusOptions}
             onChange={(v) => onFilterChange({ ...filter, status: v as CommentFilter["status"] })}
             floating
           />
           <Combobox
-            ariaLabel="Filter by type"
+            ariaLabel={t("commentsPanel.filterTypeAria")}
             value={filter.type}
-            options={TYPE_FILTERS}
+            options={typeOptions}
             onChange={(v) => onFilterChange({ ...filter, type: v as TypeFilter })}
             floating
           />
           {authorOptions.length > 1 && (
             <Combobox
-              ariaLabel="Filter by author"
+              ariaLabel={t("commentsPanel.filterAuthorAria")}
               value={filter.author}
               options={[
-                { value: ANY, label: "Any author" },
+                { value: ANY, label: t("commentsPanel.authorAny") },
                 ...authorOptions.map((a) => ({ value: a, label: a })),
               ]}
               onChange={(v) => onFilterChange({ ...filter, author: v })}
@@ -144,14 +177,14 @@ export function CommentsPanel({
           )}
           {narrowed && (
             <button className="filter-clear" onClick={() => onFilterChange(NO_FILTER)}>
-              Clear
+              {t("common.clear")}
             </button>
           )}
         </div>
       )}
-      {total === 0 && <p className="muted">Click a line number in the diff to add a comment.</p>}
+      {total === 0 && <p className="muted">{t("commentsPanel.empty")}</p>}
       {total > 0 && comments.length === 0 && (
-        <p className="muted">No comments match the filter.</p>
+        <p className="muted">{t("commentsPanel.noMatches")}</p>
       )}
       {fileRuns(comments).map((run) => (
         <div key={run.path} className="comment-file-group">
@@ -180,8 +213,8 @@ export function CommentsPanel({
               </button>
               <button
                 className="comment-nav-delete"
-                title="Delete comment"
-                aria-label="Delete comment"
+                title={t("commentsPanel.deleteComment")}
+                aria-label={t("commentsPanel.deleteComment")}
                 onClick={() => onDelete(c.id)}
               >
                 <IconX />

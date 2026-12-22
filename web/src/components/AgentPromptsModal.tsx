@@ -1,10 +1,24 @@
 import { useState } from "react";
+import { useT, type MessageKey } from "../i18n";
 import { AGENT_PROMPTS, PROMPT_GROUPS, PROMPT_PLACEHOLDERS, renderPrompt } from "../prompts";
 import type { PromptGroup, PromptKind, PromptVars, ReviewVars } from "../prompts";
 import { clearPromptOverride, readPromptOverride, writePromptOverride } from "../storage";
 import { CopyButton } from "./CopyButton";
 import { Modal } from "./Modal";
 import { ViewToggle } from "./ViewToggle";
+
+const GROUP_LABEL_KEY: Record<PromptGroup, MessageKey> = {
+  reply: "agentPrompts.groupReply",
+  review: "agentPrompts.groupReview",
+};
+
+const KIND_LABEL_KEY: Record<PromptKind, MessageKey> = {
+  reply: "agentPrompts.kindReply",
+  review: "agentPrompts.kindCorrectness",
+  "review:security": "agentPrompts.kindSecurity",
+  "review:design": "agentPrompts.kindDesign",
+  "review:tests": "agentPrompts.kindTests",
+};
 
 type ByKind<T> = Record<PromptKind, T>;
 
@@ -44,6 +58,7 @@ export function AgentPromptsModal({
   vars: ReviewVars;
   onClose: () => void;
 }) {
+  const t = useT();
   const [group, setGroup] = useState<PromptGroup>(PROMPT_GROUPS[0].group);
   const [kinds, setKinds] = useState<Record<PromptGroup, PromptKind>>(initialKinds);
   // Read once at mount; App keys this modal on `repo`, so a switch remounts it.
@@ -77,25 +92,27 @@ export function AgentPromptsModal({
     }));
   }
 
+  const currentLabel = t(KIND_LABEL_KEY[current.kind]);
+
   return (
     <Modal
       onClose={onClose}
-      title="Agent prompts"
+      title={t("agentPrompts.title")}
       className="modal-md"
       controls={
         <ViewToggle
-          ariaLabel="Prompt"
+          ariaLabel={t("agentPrompts.promptAria")}
           value={group}
           onChange={setGroup}
-          options={PROMPT_GROUPS.map((g) => ({ value: g.group, label: g.label }))}
+          options={PROMPT_GROUPS.map((g) => ({ value: g.group, label: t(GROUP_LABEL_KEY[g.group]) }))}
         />
       }
       actions={
         <CopyButton
           className="btn copy-btn"
           text={() => renderPrompt(draft, promptVars)}
-          idleLabel="Copy"
-          title="Copy with the placeholders filled in for this review"
+          idleLabel={t("common.copy")}
+          title={t("agentPrompts.copyTitle")}
         />
       }
     >
@@ -103,20 +120,20 @@ export function AgentPromptsModal({
       {focuses.length > 1 && (
         <div className="modal-subhead">
           <ViewToggle
-            ariaLabel="Review focus"
+            ariaLabel={t("agentPrompts.reviewFocusAria")}
             value={active}
             onChange={(kind) => setKinds((k) => ({ ...k, [group]: kind }))}
-            options={focuses.map((p) => ({ value: p.kind, label: p.label }))}
+            options={focuses.map((p) => ({ value: p.kind, label: t(KIND_LABEL_KEY[p.kind]) }))}
           />
           <span className="spacer" />
           <span className="prompt-author">
-            files findings as <code>{current.author}</code>
+            {t("agentPrompts.filesFindingsAs")} <code>{current.author}</code>
           </span>
         </div>
       )}
       <textarea
         className="prompt-editor"
-        aria-label={`${current.label} prompt`}
+        aria-label={t("agentPrompts.editorAria", { label: currentLabel })}
         spellCheck={false}
         value={draft}
         onChange={(e) => edit(e.target.value)}
@@ -129,25 +146,28 @@ export function AgentPromptsModal({
             (name) => `{{${name}}} → ${renderPrompt(`{{${name}}}`, promptVars)}`
           ).join("\n")}
         >
-          Filled in on copy: {PROMPT_PLACEHOLDERS.map((name) => `{{${name}}}`).join(" ")}
+          {t("agentPrompts.filledInOnCopy")} {PROMPT_PLACEHOLDERS.map((name) => `{{${name}}}`).join(" ")}
         </p>
         <span className="spacer" />
-        {dirty && <span className="prompt-dirty">Unsaved changes</span>}
+        {dirty && <span className="prompt-dirty">{t("agentPrompts.unsavedChanges")}</span>}
         <button
           className="btn"
           onClick={reset}
           disabled={!customised}
-          title={`Discard this repo's saved "${current.label}" prompt and restore the built-in one`}
+          title={t("agentPrompts.resetTitle", { label: currentLabel })}
         >
-          Reset
+          {t("common.reset")}
         </button>
         <button
           className="btn btn-primary"
           onClick={save}
           disabled={!dirty || draft.trim() === ""}
-          title={`Save this "${current.label}" prompt for ${repo || "this repo"}`}
+          title={t("agentPrompts.saveTitle", {
+            label: currentLabel,
+            repo: repo || t("agentPrompts.thisRepo"),
+          })}
         >
-          Save
+          {t("common.save")}
         </button>
       </div>
     </Modal>

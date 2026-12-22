@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n";
 import { IconCheck, IconCopy, IconX } from "./icons";
 
 type CopyState = "idle" | "ok" | "fail";
@@ -18,6 +19,7 @@ export function CopyButton({
   icon?: boolean;
   iconSize?: number;
 }) {
+  const t = useT();
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -39,7 +41,7 @@ export function CopyButton({
     timer.current = setTimeout(() => setState("idle"), 1500);
   }
 
-  const outcome = state === "ok" ? "Copied ✓" : state === "fail" ? "Copy failed" : null;
+  const outcome = state === "ok" ? t("common.copied") : state === "fail" ? t("common.copyFailed") : null;
 
   if (!icon) {
     return (

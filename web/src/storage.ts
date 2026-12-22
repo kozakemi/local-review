@@ -19,6 +19,7 @@ export const LS = {
   diffLayout: "lr.diffLayout",
   langMap: "lr.langMap",
   langMapByRepo: "lr.langMapByRepo",
+  locale: "lr.locale",
 } as const;
 
 export function getString(key: string, def = ""): string {

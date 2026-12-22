@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 import { IconChevronLeft, IconChevronRight } from "./icons";
 
 // The stub a collapsed pane leaves behind, so collapsing never hides the way back; the chevron
@@ -13,12 +14,14 @@ export function PaneRail({
   side: "left" | "right";
   onExpand: () => void;
 }) {
+  const t = useT();
+  const lower = label.toLowerCase();
   return (
     <button
       className="pane-rail"
-      aria-label={`Show ${label.toLowerCase()} panel`}
+      aria-label={t("paneRail.showPanel", { label: lower })}
       aria-expanded={false}
-      title={`Show ${label.toLowerCase()} (${side === "left" ? "[" : "]"})`}
+      title={t("paneRail.showShortcut", { label: lower, shortcut: side === "left" ? "[" : "]" })}
       onClick={onExpand}
     >
       {side === "left" ? <IconChevronRight /> : <IconChevronLeft />}

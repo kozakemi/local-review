@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type DraftRef, draftKey, getDraft } from "../drafts";
+import { useT } from "../i18n";
 import { CommentComposer } from "./CommentComposer";
 import { IconChevronRight } from "./icons";
 import { Markdown } from "./Markdown";
@@ -14,14 +15,15 @@ const draft: DraftRef = { key: draftKey.summary(), target: { kind: "summary" } }
 
 // The review's overall note: what the export leads with.
 export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
+  const t = useT();
   const [editing, setEditing] = useState(() => !!getDraft(draft.key));
 
   const collapse = (
     <button
       className="btn btn-icon pane-collapse"
       onClick={onCollapse}
-      title="Hide the comments panel ( ] )"
-      aria-label="Hide the comments panel"
+      title={t("summary.hideCommentsPanelTitle")}
+      aria-label={t("summary.hideCommentsPanel")}
       aria-expanded
     >
       <IconChevronRight />
@@ -34,7 +36,7 @@ export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
       <div className="review-summary">
         <div className="review-summary-head">
           {collapse}
-          <h2>Summary</h2>
+          <h2>{t("summary.title")}</h2>
         </div>
         <CommentComposer
           hideType
@@ -42,8 +44,8 @@ export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
           allowEmpty
           initialBody={summary}
           draft={draft}
-          submitLabel="Save"
-          placeholder="What should the agent know before working through the comments?"
+          submitLabel={t("common.save")}
+          placeholder={t("summary.placeholder")}
           onCancel={() => setEditing(false)}
           onSubmit={async (body) => {
             const saved = await onSave(body);
@@ -61,7 +63,7 @@ export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
         <div className="review-summary-head">
           {collapse}
           <button className="link review-summary-add" onClick={() => setEditing(true)}>
-            + Add a review summary
+            {t("summary.addSummary")}
           </button>
         </div>
       </div>
@@ -72,10 +74,10 @@ export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
     <div className="review-summary">
       <div className="review-summary-head">
         {collapse}
-        <h2>Summary</h2>
+        <h2>{t("summary.title")}</h2>
         <span className="spacer" />
         <button className="link" onClick={() => setEditing(true)}>
-          edit
+          {t("common.edit")}
         </button>
       </div>
       <Markdown className="review-summary-body md-body" source={summary} />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { fileStat } from "../diffStats";
+import { useT } from "../i18n";
 import { type Comment, type FileDiff, effectivePath } from "../types";
 import { Chevron } from "./Chevron";
 import { DiffStatBadge } from "./DiffStatBadge";
@@ -107,6 +108,7 @@ export function FileExplorer({
   onCollapse,
   searchRef,
 }: Props) {
+  const t = useT();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const activeRowRef = useRef<HTMLDivElement>(null);
@@ -190,7 +192,11 @@ export function FileExplorer({
             role="button"
             tabIndex={0}
             aria-expanded={!isCollapsed}
-            aria-label={`${n.name} folder, ${stats.reviewed} of ${stats.total} reviewed`}
+            aria-label={t("explorer.folderAriaLabel", {
+              name: n.name,
+              reviewed: stats.reviewed,
+              total: stats.total,
+            })}
             onClick={() => toggle(n.path)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -206,8 +212,8 @@ export function FileExplorer({
                 // Partial → indeterminate; can't be set via a JSX attribute.
                 if (el) el.indeterminate = stats.reviewed > 0 && stats.reviewed < stats.total;
               }}
-              title="Mark all files in this folder reviewed"
-              aria-label={`Mark ${n.name} folder reviewed`}
+              title={t("explorer.markFolderReviewed")}
+              aria-label={t("explorer.markFolderReviewedAria", { name: n.name })}
               onChange={(e) => onToggleFolder(collectFilePaths(n), e.target.checked)}
               onClick={(e) => e.stopPropagation()}
             />
@@ -237,7 +243,7 @@ export function FileExplorer({
             <input
               type="checkbox"
               checked={isReviewed}
-              title="Mark file reviewed"
+              title={t("explorer.markFileReviewed")}
               onChange={(e) => onToggleReviewed(n.path, e.target.checked)}
               onClick={(e) => e.stopPropagation()}
             />
@@ -262,7 +268,7 @@ export function FileExplorer({
     <div className="explorer">
       <div className="explorer-sticky">
         <div className="explorer-head">
-          <span>Files</span>
+          <span>{t("explorer.title")}</span>
           <span className="spacer" />
           <span
             className="muted"
@@ -270,27 +276,39 @@ export function FileExplorer({
               searching
                 ? undefined
                 : openedCount > 0
-                  ? `${reviewedCount} of ${changedFiles.length} changed files marked reviewed — ${openedCount} more listed below were opened only to comment on and aren't counted`
-                  : `${reviewedCount} of ${changedFiles.length} changed files marked reviewed`
+                  ? t("explorer.reviewedTitleWithOpened", {
+                      reviewed: reviewedCount,
+                      total: changedFiles.length,
+                      opened: openedCount,
+                    })
+                  : t("explorer.reviewedTitle", {
+                      reviewed: reviewedCount,
+                      total: changedFiles.length,
+                    })
             }
           >
             {searching
-              ? `${shown.length} match${shown.length === 1 ? "" : "es"}`
-              : `${reviewedCount}/${changedFiles.length} reviewed`}
+              ? t(shown.length === 1 ? "explorer.matchCountOne" : "explorer.matchCountOther", {
+                  n: shown.length,
+                })
+              : t("explorer.reviewedProgress", {
+                  reviewed: reviewedCount,
+                  total: changedFiles.length,
+                })}
           </span>
           <button
             className="btn btn-icon explorer-add"
             onClick={onAddFile}
-            title="Comment on a file the branch didn't change"
-            aria-label="Add a file to comment on"
+            title={t("explorer.addFileTitle")}
+            aria-label={t("explorer.addFile")}
           >
             <IconPlus />
           </button>
           <button
             className="btn btn-icon pane-collapse"
             onClick={onCollapse}
-            title="Hide the files panel ( [ )"
-            aria-label="Hide the files panel"
+            title={t("explorer.hidePanelTitle")}
+            aria-label={t("explorer.hidePanel")}
             aria-expanded
           >
             <IconChevronLeft />
@@ -302,7 +320,7 @@ export function FileExplorer({
           aria-valuemin={0}
           aria-valuemax={changedFiles.length}
           aria-valuenow={reviewedCount}
-          aria-label="Changed files reviewed"
+          aria-label={t("explorer.progressAriaLabel")}
         >
           <div
             className="explorer-progress-fill"
@@ -318,14 +336,16 @@ export function FileExplorer({
             inputRef={searchRef}
             value={query}
             onChange={setQuery}
-            ariaLabel="Search files"
-            placeholder="Search files… ( / )"
+            ariaLabel={t("explorer.searchAriaLabel")}
+            placeholder={t("explorer.searchPlaceholder")}
           />
         </div>
       </div>
       <div className="explorer-list">
         {searching && shown.length === 0 ? (
-          <div className="explorer-empty muted">No files match “{query.trim()}”.</div>
+          <div className="explorer-empty muted">
+            {t("explorer.noFilesMatch", { query: query.trim() })}
+          </div>
         ) : (
           renderNodes(tree, 0)
         )}

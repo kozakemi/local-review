@@ -1,5 +1,15 @@
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { reloadLocale } from "./src/i18n";
+import { LS } from "./src/storage";
+
+function resetTestLocale() {
+  Object.defineProperty(navigator, "language", { value: "en-US", configurable: true });
+  Object.defineProperty(navigator, "languages", { value: ["en-US", "en"], configurable: true });
+  localStorage.removeItem(LS.locale);
+  reloadLocale();
+}
+resetTestLocale();
 
 // jsdom has no EventSource; useReview opens one when a review loads. This stub is
 // constructable and records instances so a test can fire an SSE ping via `onmessage`.
@@ -29,4 +39,5 @@ HTMLCanvasElement.prototype.getContext = () => null;
 afterEach(() => {
   cleanup();
   MockEventSource.instances = [];
+  resetTestLocale();
 });

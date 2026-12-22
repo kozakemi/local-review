@@ -19,6 +19,7 @@ import {
   useFonts,
 } from "../fonts";
 import { findFamily, nearestFamily, normalizeName } from "../fontNames";
+import { useT } from "../i18n";
 import { requestLocalFonts, useLocalFonts } from "../localFonts";
 import type { LocalFontsState } from "../localFonts";
 import { MAX_FONT_OFFSET, MIN_FONT_OFFSET } from "../storage";
@@ -179,20 +180,21 @@ function MissingNote({
   local: LocalFontsState;
   nearest: string;
 }) {
+  const t = useT();
   const known = local.status === "granted" ? findFamily(local.families, head) : undefined;
   if (known && known.toLowerCase() !== head.toLowerCase()) {
     return (
       <span className="font-missing">
-        Installed here as {known}{" \u2014 "}
-        <Suggest label="use it?" onPick={() => setFontFamily(fontKey, known)} />
+        {t("fonts.installedAs", { name: known })}{" \u2014 "}
+        <Suggest label={t("fonts.useIt")} onPick={() => setFontFamily(fontKey, known)} />
       </span>
     );
   }
   if (known) {
     return local.refused.includes(normalizeName(known)) ? (
-      <span className="font-missing">This browser wouldn&apos;t load {known}</span>
+      <span className="font-missing">{t("fonts.browserRefused", { name: known })}</span>
     ) : (
-      <span className="font-pending">Loading {known}…</span>
+      <span className="font-pending">{t("fonts.loadingFace", { name: known })}</span>
     );
   }
   // Granted but the list isn't back yet: nothing to say for a moment beats saying the wrong thing.
@@ -200,26 +202,34 @@ function MissingNote({
   const use = nearest && (
     <>
       {" \u2014 "}
-      <Suggest label={`use ${nearest}?`} onPick={() => setFontFamily(fontKey, nearest)} />
+      <Suggest
+        label={t("fonts.useNearest", { name: nearest })}
+        onPick={() => setFontFamily(fontKey, nearest)}
+      />
     </>
   );
   if (local.status === "granted") {
     return (
       <span className="font-missing">
-        {head} isn&apos;t among the fonts installed on this machine{use}
+        {t("fonts.notInstalled", { name: head })}
+        {use}
       </span>
     );
   }
   return (
     <span className="font-missing">
-      {head} isn&apos;t available to this browser{use}
+      {t("fonts.notAvailable", { name: head })}
+      {use}
       {local.status === "prompt" && (
         <>
           {" \u2014 "}
-          <Suggest label="allow access to installed fonts?" onPick={() => void requestLocalFonts()} />
+          <Suggest
+            label={t("fonts.allowAccessQuestion")}
+            onPick={() => void requestLocalFonts()}
+          />
         </>
       )}
-      {local.status === "denied" && " \u2014 this site was refused access to installed fonts (see site settings)"}
+      {local.status === "denied" && ` \u2014 ${t("fonts.accessDenied")}`}
     </span>
   );
 }
@@ -239,6 +249,7 @@ function FontField({
   inherited: boolean;
   sample?: string;
 }) {
+  const t = useT();
   const local = useLocalFonts();
   const invalid = value.trim() !== "" && normalizeFamily(value) === "";
   const head = invalid ? "" : firstFamilyOf(value);
@@ -257,7 +268,11 @@ function FontField({
           value={value}
           fallback={fallback}
           fallbackLabel={
-            inherited ? "Default for all repos" : fontKey === "monoFamily" ? "Theme default" : "Default"
+            inherited
+              ? t("fonts.defaultForAllRepos")
+              : fontKey === "monoFamily"
+                ? t("fonts.themeDefault")
+                : t("common.default")
           }
           bundled={BUNDLED[fontKey]}
           installed={installed}
@@ -267,7 +282,7 @@ function FontField({
           sample={sample}
           onChange={(v) => setFontFamily(fontKey, v)}
         />
-        {invalid && <span className="font-invalid">Not a font family CSS understands</span>}
+        {invalid && <span className="font-invalid">{t("fonts.invalidFamily")}</span>}
         {missing && <MissingNote head={head} fontKey={fontKey} local={local} nearest={nearest} />}
       </div>
     </div>
@@ -275,8 +290,8 @@ function FontField({
 }
 
 // An offset, not a size, so the readout has to say which: a bare "0" would read as a font size.
-function formatOffset(px: number): string {
-  if (px === 0) return "Default";
+function formatOffset(px: number, defaultLabel: string): string {
+  if (px === 0) return defaultLabel;
   return px > 0 ? `+${px}px` : `\u2212${-px}px`;
 }
 
@@ -289,6 +304,8 @@ function OffsetField({
   label: string;
   value: number;
 }) {
+  const t = useT();
+  const text = formatOffset(value, t("common.default"));
   return (
     <div className="settings-row font-row">
       <span className="settings-label">{label}</span>
@@ -296,14 +313,14 @@ function OffsetField({
         <input
           type="range"
           aria-label={label}
-          aria-valuetext={formatOffset(value)}
+          aria-valuetext={text}
           min={MIN_FONT_OFFSET}
           max={MAX_FONT_OFFSET}
           step={1}
           value={value}
           onChange={(e) => setFontOffset(offsetKey, e.target.valueAsNumber)}
         />
-        <span className="font-offset">{formatOffset(value)}</span>
+        <span className="font-offset">{text}</span>
       </div>
     </div>
   );
@@ -314,6 +331,7 @@ function OffsetField({
 // refinement of it, not a second way to reach the same off. A face that keeps every ligature in one
 // `calt` gets the sentence saying so instead, or the row would just look broken on half the themes.
 function LigatureGroups({ state }: { state: FontState }) {
+  const t = useT();
   // The theme brings the face when nothing overrides it, so this re-reads on a theme change too.
   useTheme();
   const face = monoFace();
@@ -322,14 +340,13 @@ function LigatureGroups({ state }: { state: FontState }) {
   if (sets.length === 0) {
     return (
       <p className="settings-note">
-        {firstFamilyOf(face) || face} keeps every ligature in one feature, so they can only be
-        switched together. Monaspace names its groups and can be picked apart.
+        {t("fonts.ligaturesSingleFeature", { face: firstFamilyOf(face) || face })}
       </p>
     );
   }
   return (
     <div className="settings-row font-row">
-      <span className="settings-label">Ligature groups</span>
+      <span className="settings-label">{t("fonts.ligatureGroups")}</span>
       <div className="ligature-sets">
         {sets.map(({ tag, name }) => (
           <label key={tag} className="ligature-set">
@@ -350,6 +367,7 @@ function LigatureGroups({ state }: { state: FontState }) {
 // and the placeholder names what an empty one falls back to — the default across repos, or the face
 // the current theme brings.
 export function FontPicker() {
+  const t = useT();
   const state: FontState = useFonts();
   const { own, inherited } = state;
   const theme = useTheme();
@@ -358,7 +376,7 @@ export function FontPicker() {
     <>
       <FontField
         fontKey="monoFamily"
-        label="Code font"
+        label={t("fonts.codeFont")}
         value={own.monoFamily ?? ""}
         fallback={inherited.monoFamily ?? themeOf(theme).mono}
         inherited={inherited.monoFamily !== undefined}
@@ -366,47 +384,44 @@ export function FontPicker() {
       />
       <OffsetField
         offsetKey="monoOffset"
-        label="Code font size"
+        label={t("fonts.codeFontSize")}
         value={offsetOf(state, "monoOffset")}
       />
       <FontField
         fontKey="sansFamily"
-        label="Interface font"
+        label={t("fonts.interfaceFont")}
         value={own.sansFamily ?? ""}
         fallback={inherited.sansFamily ?? SANS_FACE}
         inherited={inherited.sansFamily !== undefined}
       />
       <OffsetField
         offsetKey="sansOffset"
-        label="Interface font size"
+        label={t("fonts.interfaceFontSize")}
         value={offsetOf(state, "sansOffset")}
       />
       <div className="settings-row font-row">
-        <span className="settings-label">Code ligatures</span>
+        <span className="settings-label">{t("fonts.codeLigatures")}</span>
         <input
           type="checkbox"
-          aria-label="Code ligatures"
-          title="Arrows and comparisons drawn as one glyph. Off shows the literal characters."
+          aria-label={t("fonts.codeLigatures")}
+          title={t("fonts.codeLigaturesTitle")}
           checked={codeLigaturesOn(state)}
           onChange={(e) => setCodeLigatures(e.target.checked)}
         />
       </div>
       {codeLigaturesOn(state) && <LigatureGroups state={state} />}
-      <p className="settings-note">
-        Inter, Monaspace Neon and JetBrains Mono ship with local-review; the rest of each list is what
-        this machine turned out to have. Any other installed face can be typed in.
-      </p>
+      <p className="settings-note">{t("fonts.bundledNote")}</p>
       <div className="settings-actions">
         <button className="btn" onClick={resetFonts} disabled={!customised}>
-          Reset
+          {t("common.reset")}
         </button>
         <button
           className="btn"
           onClick={saveFontsAsDefault}
           disabled={!customised}
-          title="Use these fonts in every repo, replacing any fonts other repos have been given"
+          title={t("fonts.setAsDefaultAllReposTitle")}
         >
-          Set as default for all repos
+          {t("fonts.setAsDefaultAllRepos")}
         </button>
       </div>
     </>

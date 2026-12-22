@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { t } from "../i18n";
 
 interface Props {
   children: ReactNode;
@@ -25,11 +26,11 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     return (
       <div className="empty crash" role="alert">
-        <h2>local-review hit an unexpected error</h2>
+        <h2>{t("errorBoundary.title")}</h2>
         <pre className="crash-detail">{error.message}</pre>
         <div className="crash-actions">
           <button className="btn btn-primary" onClick={() => window.location.reload()}>
-            Reload
+            {t("errorBoundary.reload")}
           </button>
           {/* The remembered selection is the likeliest thing a crash is tied to, and a reload won't undo it. */}
           <button
@@ -41,7 +42,7 @@ export class ErrorBoundary extends Component<Props, State> {
               window.location.reload();
             }}
           >
-            Clear saved settings and reload
+            {t("errorBoundary.clearAndReload")}
           </button>
         </div>
       </div>

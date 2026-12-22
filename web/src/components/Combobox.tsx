@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
+import { useT } from "../i18n";
 import { useAnchoredList } from "../useAnchoredList";
 import { useListNavigation } from "../useListNavigation";
 import { Chevron } from "./Chevron";
@@ -40,6 +41,7 @@ export function Combobox({
   rangePreview,
   floating,
 }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -173,7 +175,7 @@ export function Combobox({
           style={floating ? { ...pos, visibility: pos ? "visible" : "hidden" } : undefined}
         >
           {filtered.length === 0 && (
-            <li className="combobox-empty">{emptyText ?? "No matches"}</li>
+            <li className="combobox-empty">{emptyText ?? t("common.noMatches")}</li>
           )}
           {filtered.map((o, i) => {
             const heading = o.group && o.group !== filtered[i - 1]?.group ? o.group : null;

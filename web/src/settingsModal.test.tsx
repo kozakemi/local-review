@@ -2,9 +2,14 @@ import { afterEach, expect, test } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { SettingsModal } from "./components/SettingsModal";
+import { DEFAULT_LOCALE_PREF, reloadLocale, setLocalePref, translate } from "./i18n";
+import { LS } from "./storage";
 import { DEFAULT_PREF, setThemePref } from "./theme";
 
-afterEach(() => setThemePref(DEFAULT_PREF));
+afterEach(() => {
+  setThemePref(DEFAULT_PREF);
+  setLocalePref(DEFAULT_LOCALE_PREF);
+});
 
 // The picker isn't review state: it reads and writes the theme store directly, and
 // the store moves <html data-theme>, which is what the token blocks key on. It shows
@@ -95,4 +100,47 @@ test("the ligature switch composes features for the face in use", () => {
   const off = document.documentElement.style.getPropertyValue("--code-features");
   expect(off).toContain('"liga" 0');
   expect(off).not.toContain("calt");
+});
+
+test("the interface language picker updates lr.locale, html[lang], and re-renders UI text", () => {
+  render(<SettingsModal onClose={() => {}} onEditLanguages={() => {}} />);
+
+  const picker = screen.getByLabelText("Interface language") as HTMLInputElement;
+  expect(picker.value).toBe("Auto (English)");
+  expect(document.documentElement.lang).toBe("en");
+  expect(screen.getByText("Syntax languages")).toBeTruthy();
+
+  fireEvent.click(picker);
+  fireEvent.mouseDown(screen.getByText("简体中文"));
+
+  expect(localStorage.getItem(LS.locale)).toBe("zh-CN");
+  expect(document.documentElement.lang).toBe("zh-CN");
+  expect(picker.value).toBe("简体中文");
+  expect(screen.getByRole("heading", { name: translate("zh-CN", "settings.title") })).toBeTruthy();
+  expect(screen.getByText(translate("zh-CN", "settings.syntaxLanguages"))).toBeTruthy();
+
+  fireEvent.click(picker);
+  fireEvent.mouseDown(screen.getByText("日本語"));
+
+  expect(localStorage.getItem(LS.locale)).toBe("ja");
+  expect(document.documentElement.lang).toBe("ja");
+  expect(picker.value).toBe("日本語");
+  expect(screen.getByRole("heading", { name: translate("ja", "settings.title") })).toBeTruthy();
+
+  fireEvent.click(picker);
+  fireEvent.mouseDown(screen.getByText(`${translate("ja", "settings.languageAuto")} (English)`));
+
+  expect(localStorage.getItem(LS.locale)).toBe("auto");
+  expect(document.documentElement.lang).toBe("en");
+});
+
+test("auto interface language follows navigator.languages", () => {
+  Object.defineProperty(navigator, "languages", { value: ["ja-JP", "en-US"], configurable: true });
+  Object.defineProperty(navigator, "language", { value: "ja-JP", configurable: true });
+  reloadLocale();
+
+  render(<SettingsModal onClose={() => {}} onEditLanguages={() => {}} />);
+  const picker = screen.getByLabelText(translate("ja", "settings.languageAria")) as HTMLInputElement;
+  expect(document.documentElement.lang).toBe("ja");
+  expect(picker.value).toBe(`${translate("ja", "settings.languageAuto")} (日本語)`);
 });

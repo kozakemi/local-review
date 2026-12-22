@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { draftKey, getDraft, onDraftDiscarded } from "../drafts";
+import { useT } from "../i18n";
 import type { Comment, CommentType } from "../types";
 import { CommentComposer } from "./CommentComposer";
 
@@ -14,6 +15,7 @@ interface Props {
 
 // A file's own comments plus the control to add one; owns the composer's open state so no view has to.
 export function FileComments({ path, comments, renderThread, onSubmit }: Props) {
+  const t = useT();
   const key = draftKey.file(path);
   const [composing, setComposing] = useState(() => !!getDraft(key));
 
@@ -37,13 +39,13 @@ export function FileComments({ path, comments, renderThread, onSubmit }: Props) 
       {composing ? (
         <CommentComposer
           draft={{ key, target: { kind: "file", path } }}
-          submitLabel="Add comment"
+          submitLabel={t("comment.addComment")}
           onSubmit={submit}
           onCancel={() => setComposing(false)}
         />
       ) : (
         <button className="btn add-file-comment" onClick={() => setComposing(true)}>
-          + Add file comment
+          {t("diff.addFileComment")}
         </button>
       )}
     </div>

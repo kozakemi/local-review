@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useT } from "../i18n";
 import { LS, getBool, setBool } from "../storage";
 import { CopyButton } from "./CopyButton";
 import { Markdown } from "./Markdown";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function ExportModal({ reviewId, onClose }: Props) {
+  const t = useT();
   const [markdown, setMarkdown] = useState("");
   const [filename, setFilename] = useState("review.md");
   const [error, setError] = useState<string | null>(null);
@@ -50,15 +52,15 @@ export function ExportModal({ reviewId, onClose }: Props) {
   return (
     <Modal
       onClose={onClose}
-      title="Export review"
+      title={t("exportModal.title")}
       controls={
         <ViewToggle
-          ariaLabel="Export view"
+          ariaLabel={t("exportModal.viewAria")}
           value={view}
           onChange={setView}
           options={[
-            { value: "preview", label: "Preview" },
-            { value: "raw", label: "Raw" },
+            { value: "preview", label: t("exportModal.preview") },
+            { value: "raw", label: t("exportModal.raw") },
           ]}
         />
       }
@@ -66,7 +68,7 @@ export function ExportModal({ reviewId, onClose }: Props) {
         <>
           <label
             className="checkbox"
-            title="Append instructions telling a coding agent how to reply to these comments over HTTP"
+            title={t("exportModal.agentReplyInstructionsTitle")}
           >
             <input
               type="checkbox"
@@ -76,11 +78,15 @@ export function ExportModal({ reviewId, onClose }: Props) {
                 setBool(LS.exportInstructions, e.target.checked);
               }}
             />
-            agent reply instructions
+            {t("exportModal.agentReplyInstructions")}
           </label>
-          <CopyButton className="btn copy-btn" text={markdown} idleLabel="Copy markdown" />
+          <CopyButton
+            className="btn copy-btn"
+            text={markdown}
+            idleLabel={t("exportModal.copyMarkdown")}
+          />
           <button className="btn btn-primary" onClick={download}>
-            Download .md
+            {t("exportModal.downloadMd")}
           </button>
         </>
       }

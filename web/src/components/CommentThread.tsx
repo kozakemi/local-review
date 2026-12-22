@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { draftKey, dropDraft, getDraft, onDraftDiscarded } from "../drafts";
+import { type MessageKey, useT } from "../i18n";
 import type { Comment, CommentType, Reply } from "../types";
 import { commentRef, effectivePath, lineLabel } from "../types";
 import { Chevron } from "./Chevron";
@@ -9,6 +10,14 @@ import { AnchorBadge } from "./AnchorBadge";
 import { Markdown } from "./Markdown";
 import { MetaTimestamps } from "./MetaTimestamps";
 import { IconCheck, IconReply } from "./icons";
+
+const COMMENT_TYPE_KEYS: Record<CommentType, MessageKey> = {
+  general: "comment.typeGeneral",
+  bug: "comment.typeBug",
+  suggestion: "comment.typeSuggestion",
+  question: "comment.typeQuestion",
+  nit: "comment.typeNit",
+};
 
 // A fence longer than any backtick run inside, so the snippet can't close the block early.
 function snippetSource(snippet: string, lang: string): string {
@@ -64,6 +73,7 @@ function ReplyItem({
   onUpdate: (body: string) => Promise<boolean>;
   onDelete: () => void;
 }) {
+  const t = useT();
   const editKey = draftKey.editReply(reply.id);
   const [editing, setEditing] = useState(() => !!getDraft(editKey));
 
@@ -85,10 +95,13 @@ function ReplyItem({
         />
         <span className="spacer" />
         <button className="link" onClick={toggleEditing}>
-          <SwapLabel shown={editing ? "close" : "edit"} other={editing ? "edit" : "close"} />
+          <SwapLabel
+            shown={editing ? t("common.closeAction") : t("common.edit")}
+            other={editing ? t("common.edit") : t("common.closeAction")}
+          />
         </button>
         <button className="link danger" onClick={onDelete}>
-          delete
+          {t("common.delete")}
         </button>
       </div>
       {editing ? (
@@ -96,8 +109,8 @@ function ReplyItem({
           hideType
           draft={{ key: editKey, target: { kind: "edit", path, commentId, replyId: reply.id } }}
           initialBody={reply.body}
-          submitLabel="Save"
-          placeholder="Reply…"
+          submitLabel={t("common.save")}
+          placeholder={t("comment.replyPlaceholder")}
           onCancel={() => setEditing(false)}
           onSubmit={async (body) => {
             const ok = await onUpdate(body);
@@ -113,6 +126,7 @@ function ReplyItem({
 }
 
 export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
+  const t = useT();
   const { onUpdate, onDelete, onAddReply, onUpdateReply, onDeleteReply, onResolve } = actions;
   const path = effectivePath(comment);
   const editKey = draftKey.editComment(comment.id);
@@ -181,20 +195,20 @@ export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
           className="thread-toggle"
           onClick={toggle}
           aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand thread" : "Collapse thread"}
-          title={collapsed ? "Expand thread" : "Collapse thread"}
+          aria-label={collapsed ? t("comment.expandThread") : t("comment.collapseThread")}
+          title={collapsed ? t("comment.expandThread") : t("comment.collapseThread")}
         >
           <Chevron open={!collapsed} size={10} />
         </button>
         <span className="muted meta-id">#{comment.id}</span>
-        <span className={`badge badge-${comment.type}`}>{comment.type}</span>
+        <span className={`badge badge-${comment.type}`}>{t(COMMENT_TYPE_KEYS[comment.type])}</span>
         <span className="muted">{lineLabel(comment)}</span>
         <CopyButton
           icon
           iconSize={12}
           className="btn-icon copy-icon"
-          idleLabel="Copy reference"
-          title="Copy a path:line reference to this comment"
+          idleLabel={t("comment.copyRef")}
+          title={t("comment.copyRefTitle")}
           text={() => commentRef(comment)}
         />
         <AnchorBadge
@@ -209,41 +223,46 @@ export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
         />
         {comment.resolved && (
           <span className="badge badge-resolved">
-            <IconCheck /> resolved
+            <IconCheck /> {t("comment.resolved")}
           </span>
         )}
         {collapsed && replies.length > 0 && (
           <span className="muted thread-reply-count">
-            {replies.length} repl{replies.length === 1 ? "y" : "ies"}
+            {t(replies.length === 1 ? "comment.countReplyOne" : "comment.countReplyOther", {
+              n: replies.length,
+            })}
           </span>
         )}
         <span className="spacer" />
         <button className="link" onClick={handleResolve}>
           <SwapLabel
-            shown={comment.resolved ? "reopen" : "resolve"}
-            other={comment.resolved ? "resolve" : "reopen"}
+            shown={comment.resolved ? t("comment.reopen") : t("comment.resolve")}
+            other={comment.resolved ? t("comment.resolve") : t("comment.reopen")}
           />
         </button>
         {!collapsed && (
           <button className="link" onClick={toggleEditing}>
-            <SwapLabel shown={editing ? "close" : "edit"} other={editing ? "edit" : "close"} />
+            <SwapLabel
+              shown={editing ? t("common.closeAction") : t("common.edit")}
+              other={editing ? t("common.edit") : t("common.closeAction")}
+            />
           </button>
         )}
         <button className="link danger" onClick={() => onDelete(comment.id)}>
-          delete
+          {t("common.delete")}
         </button>
       </div>
 
       {hasSnippet && snippetOpen && (
         <div className="thread-snippet">
-          <div className="thread-snippet-label">original code</div>
+          <div className="thread-snippet-label">{t("comment.originalCode")}</div>
           <Markdown className="md-body" source={snippetMd} softBreaks={false} />
         </div>
       )}
 
       {collapsed ? (
-        <button className="thread-collapsed" onClick={toggle} title="Expand thread">
-          {preview || <span className="muted">(no description)</span>}
+        <button className="thread-collapsed" onClick={toggle} title={t("comment.expandThread")}>
+          {preview || <span className="muted">{t("comment.noDescription")}</span>}
         </button>
       ) : (
         <>
@@ -252,7 +271,7 @@ export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
               draft={{ key: editKey, target: { kind: "edit", path, commentId: comment.id } }}
               initialBody={comment.body}
               initialType={comment.type}
-              submitLabel="Save"
+              submitLabel={t("common.save")}
               onCancel={() => setEditing(false)}
               onSubmit={async (body, type) => {
                 const ok = await onUpdate(comment.id, body, type);
@@ -284,8 +303,8 @@ export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
               <CommentComposer
                 hideType
                 draft={{ key: replyKey, target: { kind: "reply", path, commentId: comment.id } }}
-                submitLabel="Reply"
-                placeholder="Reply…"
+                submitLabel={t("common.reply")}
+                placeholder={t("comment.replyPlaceholder")}
                 onCancel={() => setReplying(false)}
                 onSubmit={async (body) => {
                   const ok = await onAddReply(comment.id, body);
@@ -296,7 +315,7 @@ export function CommentThread({ comment, lang, actions, expandSignal }: Props) {
             </div>
           ) : (
             <button className="link reply-add" onClick={() => setReplying(true)}>
-              Reply
+              {t("common.reply")}
             </button>
           )}
         </>

@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { type DraftRef, draftDomId, dropDraft, getDraft, putDraft } from "../drafts";
+import { type MessageKey, useT } from "../i18n";
 import { COMMENT_TYPES, type CommentType } from "../types";
 import { MOD_KEY } from "../util";
+
+const COMMENT_TYPE_KEYS: Record<CommentType, MessageKey> = {
+  general: "comment.typeGeneral",
+  bug: "comment.typeBug",
+  suggestion: "comment.typeSuggestion",
+  question: "comment.typeQuestion",
+  nit: "comment.typeNit",
+};
 
 /** One-click type picker with radiogroup semantics: a single tab stop, arrows move the selection. */
 function TypePills({
@@ -14,6 +23,7 @@ function TypePills({
   /** A click hands the caret back to the body; arrow-keying doesn't, since focus must stay in the group. */
   onPick: () => void;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -37,26 +47,26 @@ function TypePills({
       ref={ref}
       className="type-pills"
       role="radiogroup"
-      aria-label="Comment type"
+      aria-label={t("comment.typeLabel")}
       onKeyDown={onKeyDown}
     >
-      {COMMENT_TYPES.map((t) => {
-        const active = t === value;
+      {COMMENT_TYPES.map((kind) => {
+        const active = kind === value;
         return (
           <button
-            key={t}
+            key={kind}
             type="button"
             role="radio"
             aria-checked={active}
             tabIndex={active ? 0 : -1}
-            data-type={t}
-            className={`badge badge-${t} type-pill${active ? " active" : ""}`}
+            data-type={kind}
+            className={`badge badge-${kind} type-pill${active ? " active" : ""}`}
             onClick={() => {
-              onChange(t);
+              onChange(kind);
               onPick();
             }}
           >
-            {t}
+            {t(COMMENT_TYPE_KEYS[kind])}
           </button>
         );
       })}
@@ -83,12 +93,15 @@ export function CommentComposer({
   initialType = "general",
   onSubmit,
   onCancel,
-  submitLabel = "Add comment",
+  submitLabel,
   hideType = false,
-  placeholder = "Leave a comment for the agent…",
+  placeholder,
   allowEmpty = false,
   draft,
 }: Props) {
+  const t = useT();
+  const effectiveSubmitLabel = submitLabel ?? t("comment.addComment");
+  const effectivePlaceholder = placeholder ?? t("comment.placeholder");
   const [body, setBody] = useState(() => (draft && getDraft(draft.key)?.body) ?? initialBody);
   const [type, setType] = useState<CommentType>(
     () => (draft && getDraft(draft.key)?.type) ?? initialType
@@ -176,7 +189,7 @@ export function CommentComposer({
         ref={bodyRef}
         autoFocus
         value={body}
-        placeholder={placeholder}
+        placeholder={effectivePlaceholder}
         onChange={(e) => {
           ended.current = false;
           setBody(e.target.value);
@@ -185,26 +198,26 @@ export function CommentComposer({
       />
       {confirmingDiscard ? (
         <div className="composer-actions composer-discard" role="alert">
-          <span className="composer-hint">Discard what you've written? Esc again to discard</span>
+          <span className="composer-hint">{t("comment.discardPrompt")}</span>
           <button className="btn" onClick={keepEditing}>
-            Keep editing
+            {t("comment.keepEditing")}
           </button>
           <button className="btn danger" onClick={cancel}>
-            Discard
+            {t("comment.discard")}
           </button>
         </div>
       ) : (
         <div className="composer-actions">
-          <span className="composer-hint">{MOD_KEY}+Enter to submit · Esc to cancel</span>
+          <span className="composer-hint">{t("comment.composerHint", { modKey: MOD_KEY })}</span>
           <button className="btn" onClick={cancel}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             className="btn btn-primary"
             disabled={!submittable || submitting}
             onClick={submit}
           >
-            {submitLabel}
+            {effectiveSubmitLabel}
           </button>
         </div>
       )}
