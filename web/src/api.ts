@@ -60,11 +60,16 @@ export const api = {
 
   diff: (repo: string, head: string, opts: DiffOpts) => {
     const p = new URLSearchParams({ repo, head });
-    if (opts.from && opts.from !== "all") p.set("from", opts.from);
-    if (opts.base) p.set("base", opts.base);
-    if (opts.uncommitted) {
-      p.set("uncommitted", "true");
-      p.set("unstaged", opts.unstaged ? "true" : "false");
+    if (opts.exact) {
+      if (opts.base) p.set("base", opts.base);
+      p.set("exact", "true");
+    } else {
+      if (opts.from && opts.from !== "all") p.set("from", opts.from);
+      if (opts.base) p.set("base", opts.base);
+      if (opts.uncommitted) {
+        p.set("uncommitted", "true");
+        p.set("unstaged", opts.unstaged ? "true" : "false");
+      }
     }
     return req<DiffResponse>(`/api/diff?${p.toString()}`);
   },
@@ -167,4 +172,12 @@ export const api = {
       { method: "POST" }
     );
   },
+
+  getCollabMode: () => req<{ mode: "agent" | "team" }>("/api/settings/collab-mode"),
+
+  setCollabMode: (mode: "agent" | "team") =>
+    req<{ mode: "agent" | "team" }>("/api/settings/collab-mode", {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
 };

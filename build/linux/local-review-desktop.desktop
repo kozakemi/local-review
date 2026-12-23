@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Local Review
+Comment=Local git review UI and API desktop app
+Exec=local-review-desktop
+Icon=local-review-desktop
+Terminal=false
+Categories=Development;RevisionControl;
+StartupWMClass=local-review-desktop

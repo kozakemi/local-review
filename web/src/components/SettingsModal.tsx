@@ -1,3 +1,4 @@
+import { setCollabMode, useCollabMode } from "../collabMode";
 import { setDefaultLayout, useDefaultLayout } from "../diffLayout";
 import {
   LOCALES,
@@ -26,6 +27,7 @@ export function SettingsModal({
 }) {
   const t = useT();
   const localePref = useLocalePref();
+  const collabMode = useCollabMode();
   const layout = useDefaultLayout();
   const langs = useLangMap();
   const repoMappings = Object.keys(langs.own).length;
@@ -58,6 +60,19 @@ export function SettingsModal({
               }}
             />
           </div>
+          <div className="settings-row">
+            <span className="settings-label">{t("settings.collabMode")}</span>
+            <ViewToggle
+              ariaLabel={t("settings.collabModeAria")}
+              value={collabMode}
+              onChange={setCollabMode}
+              options={[
+                { value: "agent", label: t("topBar.collabAgent") },
+                { value: "team", label: t("topBar.collabTeam") },
+              ]}
+            />
+          </div>
+          <p className="settings-note">{t("settings.collabModeNote")}</p>
           <h3 className="settings-subhead">{t("settings.appearanceHeading")}</h3>
           <div className="settings-row">
             <span className="settings-label">{t("settings.theme")}</span>

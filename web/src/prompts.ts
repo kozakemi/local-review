@@ -1,3 +1,5 @@
+import type { Locale } from "./i18n";
+
 export type PromptGroup = "reply" | "review";
 
 export type PromptKind = "reply" | "review" | "review:security" | "review:design" | "review:tests";
@@ -146,6 +148,179 @@ export const PROMPT_GROUPS: { group: PromptGroup; label: string }[] = [
 
 // The placeholders `renderPrompt` substitutes; shown in the editor, since nothing else says which names resolve.
 export const PROMPT_PLACEHOLDERS = ["origin", "reviewId", "headRef", "baseRef", "author"] as const;
+
+// Localized prompt templates (zh-CN, ja). All curl commands, URLs, JSON keys, type enum values,
+// {{placeholders}}, and the exact "Addressing these comments" section title stay verbatim so agents
+// always match the backend/export contract.
+
+const REPLY_TEMPLATE_ZH = `这是一份使用 local-review 生成的代码审查。请拉取该审查内容，并严格按照末尾的 "Addressing these comments" 章节执行。
+
+curl -s -X POST '{{origin}}/api/reviews/{{reviewId}}/export.md?instructions=true'
+
+每条评论上的 author 标明了发现来源（correctness、security、design 或 tests），请据此权衡处理。回复评论时请使用中文。
+`;
+
+const REVIEW_HEAD_ZH = `请仅通过一个特定视角审查当前仓库中 \`{{headRef}}\` 相对 \`{{baseRef}}\` 的改动，然后通过 local-review API 将发现提交为评论，方便人工审查者在代码旁直接查看。
+
+查看精确变更内容：
+git diff {{baseRef}}...{{headRef}}
+`;
+
+const REVIEW_STYLE_ZH = `每条评论保持简短——几句话，最多一小段。直接说明问题是什么以及如何修改，然后结束。不要寒暄、不要复述你正在评论的代码、也不要总结整个文件：审查者是在 diff 旁阅读这些评论，而不是替代 diff。请使用中文撰写评论和回复。
+`;
+
+const REVIEW_API_ZH = `
+# 提交评论。请锚定到 NEW（新代码）一侧：修改后的文件路径及其新侧行号范围
+# （服务端会自动截取该范围的代码片段，无需手动发送）。针对整个文件的发现请将
+# startLine 和 endLine 设为 0。type 取值之一：general | bug | suggestion | question | nit。
+# 每次写入都必须携带 "author": "{{author}}"，以便与其他审查视角及后续处理评论的
+# 编码 Agent 区分开。
+curl -s -X POST {{origin}}/api/reviews/{{reviewId}}/comments \\
+  -H 'Content-Type: application/json' \\
+  -d '{"filePath": "path/to/file", "startLine": 42, "endLine": 45, "type": "bug", "body": "问题描述与原因", "author": "{{author}}"}'
+
+# 仅重新读取你发起的评论线程，每条评论的 "replies"（JSON）中会嵌套人工回复。
+# 可轮询此接口继续对话。
+curl -s '{{origin}}/api/reviews/{{reviewId}}/comments?author={{author}}'
+
+# 回复评论线程（<id> 取自上方 JSON 中的评论 "id"）。
+curl -s -X POST {{origin}}/api/comments/<id>/replies \\
+  -H 'Content-Type: application/json' \\
+  -d '{"body": "你的回复内容", "author": "{{author}}"}'
+
+# 当问题已修复或确认无需处理时，将线程标记为已解决。
+curl -s -X POST {{origin}}/api/comments/<id>/resolved \\
+  -H 'Content-Type: application/json' \\
+  -d '{"resolved": true}'
+`;
+
+function reviewTemplateZh(brief: string): string {
+  return `${REVIEW_HEAD_ZH}\n${brief}\n\n${REVIEW_STYLE_ZH}${REVIEW_API_ZH}`;
+}
+
+const CORRECTNESS_BRIEF_ZH = `你的视角是正确性（correctness）。请寻找真实缺陷：bug、损坏的边界条件、竞态条件、缺失或错误的错误处理、被破坏的不变量、差一错误以及 nil/undefined 路径。请阅读周边代码和调用方，而不仅仅看 diff——改动的一行往往会影响 diff 未显示的地方。安全和测试用例覆盖各自有独立的审查视角，这里请聚焦于正确性。
+
+宁缺毋滥，优先报告少量高置信度的发现。每条发现都请明确指出触发该问题的输入或事件序列——无法给出触发条件的只是猜测，会增加审查者的核查成本。`;
+
+const SECURITY_BRIEF_ZH = `你的视角是安全性（security）。请由外向内追踪，而不是从上到下机械阅读 diff：先找到此次改动接触不可信输入的地方（请求处理器、CLI 参数、文件路径、环境变量以及任何跨越进程、网络或信任边界的数据），然后沿着改动代码一路追踪到使用点。
+
+重点检查注入（SQL、shell、HTML/JS、模板）、路径遍历与符号链接逃逸、缺失或错误的鉴权检查、泄露到日志或错误信息中的敏感凭据、不安全的反序列化、SSRF 与未校验的出站请求、TOCTOU 竞态、未限界输入导致的资源耗尽，以及被后续分支抵消的消毒逻辑。
+
+只报告真正可达的问题。每条发现请写明入口点、数据到达路径以及攻击者能获得什么。没有可达路径的问题不是有效发现——请直接丢弃。`;
+
+const DESIGN_BRIEF_ZH = `你的视角是设计（design）：关注改动的结构与形态，而非局部正确性。请跳出 diff 查看更大范围：当前代码库通常如何解决这类问题？这次改动是遵循了既有模式，还是另造了一套平行方案？请对照仓库自带的规范文档（CLAUDE.md、README、CONTRIBUTING）进行判断。
+
+重点关注放错层级的逻辑、本可保持单一事实源却重复的状态、发生泄漏或毫无收益的抽象、本应通用的特例（或没人要求的过度抽象）、具有误导性的命名，以及未来修改代价高昂的公共接口。
+
+只提少量可落地的建议：说明你建议改成什么样以及能带来什么好处。没有替代方案的反对不算有效发现。这类问题大多针对文件或模块而非某一行，因此除非确实针对某一行，否则请锚定为文件级评论（startLine 0, endLine 0）。建议优先使用 type "suggestion"。`;
+
+const TESTS_BRIEF_ZH = `你的视角是测试覆盖（test coverage）。请列出本次改动引入或修改的行为，然后逐一查找覆盖它们的测试，缺失的部分就是你的发现。
+
+重点关注完全没有测试的新行为、只测了正常路径而遗漏错误与边界路径的情况、只断言形状（是否被调用、是否返回对象）而非断言行为的弱测试、过度 mock 以至于只测试了 mock 本身的测试，以及本应随改动同步更新却未更新的既有测试。检查测试是否够强的实用方法：说出被测代码中哪怕改坏这一行测试仍会通过的地方。
+
+请指向具体的未测行为，而不是笼统评价某个文件的覆盖率，并说明缺失的测试应该断言什么。缺失测试请使用 type "suggestion"，仅当现有测试对其声称验证的行为存在实质性错误时才使用 "bug"。`;
+
+const REPLY_TEMPLATE_JA = `これは local-review で作成されたコードレビューです。内容を取得し、末尾の "Addressing these comments" セクションの指示に従ってください。
+
+curl -s -X POST '{{origin}}/api/reviews/{{reviewId}}/export.md?instructions=true'
+
+各コメントの author は検出に使用された観点（correctness、security、design、tests）を示しているため、それに応じて対応を判断してください。コメントや返信は日本語で記述してください。
+`;
+
+const REVIEW_HEAD_JA = `このリポジトリでブランチ \`{{headRef}}\` が \`{{baseRef}}\` に対して加えた変更を、1つの特定の観点からのみレビューし、人間のレビュアーが確認できるよう local-review API 経由でコメントとして登録してください。
+
+正確な変更内容の確認：
+git diff {{baseRef}}...{{headRef}}
+`;
+
+const REVIEW_STYLE_JA = `各コメントは簡潔に（数文、最大でも短い1段落）まとめてください。何が問題で、どう修正すべきかを述べて終えてください。前置き、コードの再掲、ファイル全体の要約は不要です。レビュアーは diff の横でこれらのコメントを読みます。コメントと返信は日本語で記述してください。
+`;
+
+const REVIEW_API_JA = `
+# コメントを登録します。NEW（変更後）側のファイルパスと行範囲にアンカーしてください
+# （該当範囲のコードスニペットはサーバー側で取得するため送信不要です）。ファイル全体に対する
+# 指摘では startLine と endLine を 0 にしてください。type は general | bug | suggestion | question | nit のいずれか。
+# 他のレビュー観点や対応するコーディングエージェントと区別するため、すべての書き込みに
+# "author": "{{author}}" を付けてください。
+curl -s -X POST {{origin}}/api/reviews/{{reviewId}}/comments \\
+  -H 'Content-Type: application/json' \\
+  -d '{"filePath": "path/to/file", "startLine": 42, "endLine": 45, "type": "bug", "body": "問題点と理由", "author": "{{author}}"}'
+
+# 自分が開始したスレッドのみを再取得します。各コメントの "replies"（JSON）に人間の返信が入ります。
+# 会話を続ける場合はこのエンドポイントをポーリングしてください。
+curl -s '{{origin}}/api/reviews/{{reviewId}}/comments?author={{author}}'
+
+# スレッドに返信します（<id> は上記 JSON のコメント "id"）。
+curl -s -X POST {{origin}}/api/comments/<id>/replies \\
+  -H 'Content-Type: application/json' \\
+  -d '{"body": "返信内容", "author": "{{author}}"}'
+
+# 対応完了または問題なしと判断したらスレッドを解決済みにします。
+curl -s -X POST {{origin}}/api/comments/<id>/resolved \\
+  -H 'Content-Type: application/json' \\
+  -d '{"resolved": true}'
+`;
+
+function reviewTemplateJa(brief: string): string {
+  return `${REVIEW_HEAD_JA}\n${brief}\n\n${REVIEW_STYLE_JA}${REVIEW_API_JA}`;
+}
+
+const CORRECTNESS_BRIEF_JA = `あなたの観点は正確性（correctness）です。実際の不具合（バグ、壊れたエッジケース、競合状態、欠落・誤ったエラー処理、破られた不変条件、オフバイワン、nil/undefined パス）を探してください。diff だけでなく周辺コードや呼び出し元も確認してください。セキュリティとテストカバレッジは別観点のため、ここでは正確性に集中してください。
+
+ノイズより高信頼度の少ない指摘を優先してください。各指摘ではそれを引き起こす入力やイベント順序を明示してください。`;
+
+const SECURITY_BRIEF_JA = `あなたの観点はセキュリティ（security）です。diff を上から順に読むのではなく外側から内側へ追跡し、信頼できない入力（リクエストハンドラ、CLI 引数、ファイルパス、環境変数、プロセス・ネットワーク・信頼境界を越える値）が変更コードを通って使われる箇所まで辿ってください。
+
+インジェクション（SQL、シェル、HTML/JS、テンプレート）、パストラバーサルやシンボリックリンク脱出、認可チェックの欠落・誤り、ログやエラーへの秘密情報の漏洩、安全でないデシリアライズ、SSRF や未検証の外部リクエスト、TOCTOU 競合、無制限入力によるリソース枯渇、後続分岐で打ち消されるサニタイズを確認してください。
+
+到達可能な問題のみを報告し、エントリーポイント・データ経路・攻撃者が得られる影響を明示してください。到達経路のない問題は報告せず破棄してください。`;
+
+const DESIGN_BRIEF_JA = `あなたの観点は設計（design）です。局所的な正しさではなく変更の形状に注目し、diff の外まで広く確認してください。このコードベースが同種の問題をどう解決しているかに従っているか、それとも別の並列方式を作っていないかを確認し、リポジトリの指針（CLAUDE.md、README、CONTRIBUTING）と照らし合わせて判断してください。
+
+不適切な層へのロジック配置、単一ソースにできる状態の重複、リークしているまたは見合わない抽象、汎用化すべき特例（または不要な汎用化）、誤解を招く命名、将来変更コストの高い公開面を探してください。
+
+代替案と利点を添えて少数の実行可能な指摘のみを登録してください。多くはファイルやモジュール単位の指摘なので、特定行でない限りファイルレベルコメント（startLine 0, endLine 0）にし、type は "suggestion" を優先してください。`;
+
+const TESTS_BRIEF_JA = `あなたの観点はテストカバレッジ（test coverage）です。この変更が導入・変更する振る舞いを列挙し、それぞれをカバーするテストを探してください。不足箇所が指摘対象です。
+
+テストが全くない新機能、正常系だけでエラー・エッジパスがない箇所、振る舞いではなく形状（呼ばれたか等）だけを検証するテスト、モックだけをテストしている過度なモック、更新されるべき既存テストを確認してください。弱いテストを見分けるには、テスト対象のどの1行を壊してもテストが通るかを挙げてください。
+
+ファイル全体のカバレッジではなく具体的な未テストの振る舞いを指摘し、不足テストが何をアサートすべきかを示してください。不足テストは type "suggestion"、既存テストが主張内容に対して誤っている場合のみ "bug" を使用してください。`;
+
+const LOCALIZED_TEMPLATES: Record<Locale, Record<PromptKind, string>> = {
+  en: {
+    reply: REPLY_TEMPLATE,
+    review: reviewTemplate(CORRECTNESS_BRIEF),
+    "review:security": reviewTemplate(SECURITY_BRIEF),
+    "review:design": reviewTemplate(DESIGN_BRIEF),
+    "review:tests": reviewTemplate(TESTS_BRIEF),
+  },
+  "zh-CN": {
+    reply: REPLY_TEMPLATE_ZH,
+    review: reviewTemplateZh(CORRECTNESS_BRIEF_ZH),
+    "review:security": reviewTemplateZh(SECURITY_BRIEF_ZH),
+    "review:design": reviewTemplateZh(DESIGN_BRIEF_ZH),
+    "review:tests": reviewTemplateZh(TESTS_BRIEF_ZH),
+  },
+  ja: {
+    reply: REPLY_TEMPLATE_JA,
+    review: reviewTemplateJa(CORRECTNESS_BRIEF_JA),
+    "review:security": reviewTemplateJa(SECURITY_BRIEF_JA),
+    "review:design": reviewTemplateJa(DESIGN_BRIEF_JA),
+    "review:tests": reviewTemplateJa(TESTS_BRIEF_JA),
+  },
+};
+
+export function promptTemplateFor(kind: PromptKind, locale: Locale = "en"): string {
+  return LOCALIZED_TEMPLATES[locale]?.[kind] ?? LOCALIZED_TEMPLATES.en[kind];
+}
+
+export function getAgentPrompts(locale: Locale = "en") {
+  return AGENT_PROMPTS.map((p) => ({
+    ...p,
+    template: promptTemplateFor(p.kind, locale),
+  }));
+}
 
 // An unrecognised token is left standing rather than blanked (a `{{orgin}}` typo shows what went wrong);
 // the lookup is own-property only, so `{{constructor}}` is an unknown token, not a prototype function.

@@ -61,6 +61,24 @@ export const en = {
   "topBar.baseBranch": "base branch",
   "topBar.diffFrom": "diff from",
   "topBar.diffSide": "diff side",
+  "topBar.compareMode": "compare mode",
+  "topBar.modeBranches": "Branches",
+  "topBar.modeBranchesTitle": "Compare a branch against its base (merge-base) or working tree",
+  "topBar.modeCommits": "Commits",
+  "topBar.modeCommitsTitle": "Compare any two commits directly (exact diff)",
+  "topBar.baseCommit": "base commit",
+  "topBar.headCommit": "target commit",
+  "topBar.commitBranch": "commit branch",
+  "topBar.collabMode": "collaboration mode",
+  "topBar.collabAgent": "Agent",
+  "topBar.collabAgentTitle": "Review with coding agents (shows Agent prompts and reply instructions)",
+  "topBar.collabTeam": "Team",
+  "topBar.collabTeamTitle": "Collaborate with teammates via Git-tracked .local-review/ files",
+  "topBar.teamSyncBadge": "Git sync · .local-review/",
+  "topBar.teamSyncTitle": "Comments and replies are stored in .local-review/ — share via git commit, push, and pull",
+  "topBar.rangeExactCommit": "{sha} (exact commit)",
+  "topBar.commitUnavailableTitle":
+    "Working-tree and staged changes are hidden when comparing two fixed commits",
   "topBar.from": "from",
   "topBar.fromTitle":
     "Start the diff at one of the branch's own commits — that commit's own changes are included, so picking the oldest one is the same as All.",
@@ -209,6 +227,7 @@ export const en = {
   "comment.typeNit": "nit",
   "comment.addComment": "Add comment",
   "comment.placeholder": "Leave a comment for the agent…",
+  "comment.placeholderTeam": "Leave a comment for your team…",
   "comment.replyPlaceholder": "Reply…",
   "comment.discardPrompt": "Discard what you've written? Esc again to discard",
   "comment.keepEditing": "Keep editing",
@@ -260,6 +279,7 @@ export const en = {
   "commentsPanel.statusOutdated": "Outdated",
   "commentsPanel.statusAwaitingYou": "Awaiting you",
   "commentsPanel.statusAwaitingAgent": "Awaiting agent",
+  "commentsPanel.statusAwaitingTeam": "Awaiting teammate",
   "commentsPanel.typeAny": "Any type",
   "commentsPanel.authorAny": "Any author",
   "commentsPanel.empty": "Click a line number in the diff to add a comment.",
@@ -280,6 +300,7 @@ export const en = {
   "summary.hideCommentsPanelTitle": "Hide the comments panel ( ] )",
   "summary.title": "Summary",
   "summary.placeholder": "What should the agent know before working through the comments?",
+  "summary.placeholderTeam": "What should your team know about this review?",
   "summary.addSummary": "+ Add a review summary",
 
   // FindBar (FindBar.tsx)
@@ -309,6 +330,8 @@ export const en = {
   "exportModal.agentReplyInstructions": "agent reply instructions",
   "exportModal.agentReplyInstructionsTitle":
     "Append instructions telling a coding agent how to reply to these comments over HTTP",
+  "exportModal.teamNote":
+    "Team mode: comments are synced via .local-review/ in Git. Copy or download this Markdown for a quick handoff.",
   "exportModal.copyMarkdown": "Copy markdown",
   "exportModal.downloadMd": "Download .md",
 
@@ -359,6 +382,10 @@ export const en = {
   "settings.layout": "Layout",
   "settings.layoutAria": "Default diff layout",
   "settings.layoutNote": "A file's own Unified/Split toggle overrides this for that file.",
+  "settings.collabMode": "Collaboration mode",
+  "settings.collabModeAria": "Collaboration mode",
+  "settings.collabModeNote":
+    "Agent mode shows copyable prompts and agent reply instructions. Team mode hides agent prompts and focuses on Git-synced .local-review/ collaboration.",
   "settings.syntaxLanguages": "Syntax languages",
   "settings.mapFilesToLanguages": "Map files to languages…",
   "settings.languagesNoteEmpty":

@@ -63,6 +63,24 @@ export const zhCN: Record<MessageKey, string> = {
   "topBar.baseBranch": "基准分支",
   "topBar.diffFrom": "Diff 起点",
   "topBar.diffSide": "Diff 终点",
+  "topBar.compareMode": "对比模式",
+  "topBar.modeBranches": "分支",
+  "topBar.modeBranchesTitle": "按分支对比基准分支（merge-base）或工作区变更",
+  "topBar.modeCommits": "提交",
+  "topBar.modeCommitsTitle": "直接对比任意两个提交（精确 Diff）",
+  "topBar.baseCommit": "基准提交",
+  "topBar.headCommit": "目标提交",
+  "topBar.commitBranch": "提交所属分支",
+  "topBar.collabMode": "协作模式",
+  "topBar.collabAgent": "Agent",
+  "topBar.collabAgentTitle": "与编码 Agent 协作（显示 Agent 提示词与回复说明）",
+  "topBar.collabTeam": "团队",
+  "topBar.collabTeamTitle": "通过 Git 跟踪的 .local-review/ 文件与同事协作",
+  "topBar.teamSyncBadge": "Git 同步 · .local-review/",
+  "topBar.teamSyncTitle": "评论与回复保存在 .local-review/ 中，通过 git commit / push / pull 同步给团队成员",
+  "topBar.rangeExactCommit": "{sha}（精确提交）",
+  "topBar.commitUnavailableTitle":
+    "直接对比两个固定提交时，工作区和暂存区开关已隐藏",
   "topBar.from": "从",
   "topBar.fromTitle":
     "从该分支的某个提交开始计算 Diff——该提交自身的改动也会包含在内，因此选择最早的提交等同于“全部”。",
@@ -211,6 +229,7 @@ export const zhCN: Record<MessageKey, string> = {
   "comment.typeNit": "细节",
   "comment.addComment": "添加评论",
   "comment.placeholder": "给 Agent 留言…",
+  "comment.placeholderTeam": "给团队或同事留言…",
   "comment.replyPlaceholder": "回复…",
   "comment.discardPrompt": "放弃已输入的内容？再按一次 Esc 确认放弃",
   "comment.keepEditing": "继续编辑",
@@ -262,6 +281,7 @@ export const zhCN: Record<MessageKey, string> = {
   "commentsPanel.statusOutdated": "已过时",
   "commentsPanel.statusAwaitingYou": "待你处理",
   "commentsPanel.statusAwaitingAgent": "待 Agent 处理",
+  "commentsPanel.statusAwaitingTeam": "待同事处理",
   "commentsPanel.typeAny": "全部类型",
   "commentsPanel.authorAny": "全部作者",
   "commentsPanel.empty": "在 Diff 中点击行号即可添加评论。",
@@ -282,6 +302,7 @@ export const zhCN: Record<MessageKey, string> = {
   "summary.hideCommentsPanelTitle": "隐藏评论面板 ( ] )",
   "summary.title": "审查摘要",
   "summary.placeholder": "在 Agent 开始处理评论前，有哪些需要提前了解的背景信息？",
+  "summary.placeholderTeam": "关于本次审查，有哪些需要团队或同事了解的背景信息？",
   "summary.addSummary": "+ 添加审查摘要",
 
   // FindBar (FindBar.tsx)
@@ -311,6 +332,8 @@ export const zhCN: Record<MessageKey, string> = {
   "exportModal.agentReplyInstructions": "Agent 回复说明",
   "exportModal.agentReplyInstructionsTitle":
     "附加说明，指导编码 Agent 如何通过 HTTP 回复这些评论",
+  "exportModal.teamNote":
+    "团队模式：评论已通过 Git 中的 .local-review/ 同步。可复制或下载此 Markdown 用于快速交接。",
   "exportModal.copyMarkdown": "复制 Markdown",
   "exportModal.downloadMd": "下载 .md",
 
@@ -361,6 +384,10 @@ export const zhCN: Record<MessageKey, string> = {
   "settings.layout": "布局",
   "settings.layoutAria": "默认 Diff 布局",
   "settings.layoutNote": "单个文件上的统一/分栏切换按钮会覆盖该文件的此默认设置。",
+  "settings.collabMode": "协作模式",
+  "settings.collabModeAria": "协作模式",
+  "settings.collabModeNote":
+    "Agent 模式显示可复制的提示词和 Agent 回复说明；团队模式隐藏 Agent 提示词，聚焦于基于 Git .local-review/ 的多人协作。",
   "settings.syntaxLanguages": "语法高亮语言",
   "settings.mapFilesToLanguages": "配置文件与语言映射…",
   "settings.languagesNoteEmpty":

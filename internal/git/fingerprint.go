@@ -32,7 +32,8 @@ func (r *Repo) RefsFingerprint() (string, error) {
 // WorktreeFingerprint is a content-free change signal — the changed-path set and those paths'
 // mtimes — so its cost stays flat however large the diff. HEAD is RefsFingerprint's to report.
 func (r *Repo) WorktreeFingerprint() (string, error) {
-	tracked, err := r.runEnv(optionalLocksOff, "diff", "--name-only", "-z", "HEAD")
+	diffCmd := append([]string{"diff", "--name-only", "-z", "HEAD"}, excludeReviewDataPathspec...)
+	tracked, err := r.runEnv(optionalLocksOff, diffCmd...)
 	if err != nil {
 		return "", err
 	}
@@ -40,10 +41,10 @@ func (r *Repo) WorktreeFingerprint() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	trackedPaths := filterReviewDataPaths(splitNUL(tracked))
+	untrackedPaths := filterReviewDataPaths(splitNUL(untracked))
 	h := sha256.New()
-	h.Write([]byte(tracked))
-	h.Write([]byte(untracked))
-	for _, p := range append(splitNUL(tracked), splitNUL(untracked)...) {
+	for _, p := range append(trackedPaths, untrackedPaths...) {
 		h.Write([]byte(p))
 		// A deleted path fails to stat; "absent" is a stable stand-in.
 		if fi, err := os.Stat(filepath.Join(r.Path, p)); err == nil {
@@ -51,8 +52,19 @@ func (r *Repo) WorktreeFingerprint() (string, error) {
 		} else {
 			h.Write([]byte(":absent"))
 		}
+		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func filterReviewDataPaths(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if !isReviewDataPath(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func splitNUL(s string) []string {

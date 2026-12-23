@@ -235,6 +235,51 @@ func TestHandleDiffFromIsInclusive(t *testing.T) {
 	}
 }
 
+func TestHandleDiffExactCommitToCommit(t *testing.T) {
+	r := newRepo(t)
+	r.write("base.txt", "a\n")
+	c1 := r.commitAll("c1")
+	r.write("one.txt", "1\n")
+	c2 := r.commitAll("c2")
+	r.write("two.txt", "2\n")
+	c3 := r.commitAll("c3")
+	r.write("dirty.txt", "uncommitted\n")
+	s := r.server()
+
+	// Exact diff between c1 and c3 includes changes from c2 and c3, ignoring worktree.
+	code, d := getDiff(t, s, "repo="+r.name+"&base="+c1+"&head="+c3+"&exact=true&uncommitted=true")
+	if code != http.StatusOK {
+		t.Fatalf("c1..c3 exact: status %d, want 200", code)
+	}
+	if d.Base != c1 || d.Head != c3 {
+		t.Errorf("base/head = %q/%q, want %q/%q", d.Base, d.Head, c1, c3)
+	}
+	if got := newPaths(d); !eqStrings(got, []string{"one.txt", "two.txt"}) {
+		t.Errorf("c1..c3 exact files = %v, want [one.txt two.txt]", got)
+	}
+
+	// Exact diff between c2 and c3 does NOT include c2's own change (unlike from=<sha> which uses ParentSHA).
+	code, d = getDiff(t, s, "repo="+r.name+"&base="+c2+"&head="+c3+"&exact=true")
+	if code != http.StatusOK {
+		t.Fatalf("c2..c3 exact: status %d, want 200", code)
+	}
+	if got := newPaths(d); !eqStrings(got, []string{"two.txt"}) {
+		t.Errorf("c2..c3 exact files = %v, want [two.txt]", got)
+	}
+
+	// Missing or invalid base/head rejected when exact=true.
+	for _, q := range []string{
+		"repo=" + r.name + "&head=" + c3 + "&exact=true",
+		"repo=" + r.name + "&base=" + c1 + "&exact=true",
+		"repo=" + r.name + "&base=-flag&head=" + c3 + "&exact=true",
+		"repo=" + r.name + "&base=" + c1 + "&head=-flag&exact=true",
+	} {
+		if code, _ := getDiff(t, s, q); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", q, code)
+		}
+	}
+}
+
 func TestHandleDiffBadParams(t *testing.T) {
 	r, s, _ := diffFixture(t)
 

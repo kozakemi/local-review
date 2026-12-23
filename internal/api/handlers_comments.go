@@ -4,9 +4,61 @@ package api
 import (
 	"net/http"
 
+	"local-review/internal/git"
+	"local-review/internal/reposync"
 	"local-review/internal/review"
 	"local-review/internal/store"
 )
+
+// resolveAuthor uses the repo's git user.name when the author is unspecified or the generic
+// browser placeholder "reviewer", falling back to "reviewer". Explicit identities (such as
+// "agent" or "security-review-agent") are never overridden.
+func resolveAuthor(author string, repo *git.Repo) string {
+	if author != "" && author != "reviewer" {
+		return author
+	}
+	if repo != nil {
+		if name := repo.UserName(); name != "" {
+			return name
+		}
+	}
+	return "reviewer"
+}
+
+func (s *Server) syncReviewComment(reviewID int64, c *store.Comment, deleted bool) {
+	if !s.isTeamMode() {
+		return
+	}
+	rev, err := s.Store.GetReview(reviewID)
+	if err != nil || rev.RepoPath == "" {
+		return
+	}
+	revUID, err := s.Store.EnsureReviewUID(reviewID)
+	if err != nil {
+		return
+	}
+	_ = reposync.WriteReviewMeta(rev.RepoPath, *rev)
+	_ = reposync.WriteComment(rev.RepoPath, revUID, *c, deleted)
+}
+
+func (s *Server) syncReviewReply(reviewID int64, commentID int64, rep *store.Reply, deleted bool) {
+	if !s.isTeamMode() {
+		return
+	}
+	rev, err := s.Store.GetReview(reviewID)
+	if err != nil || rev.RepoPath == "" {
+		return
+	}
+	revUID, err := s.Store.EnsureReviewUID(reviewID)
+	if err != nil {
+		return
+	}
+	commentUID, err := s.Store.EnsureCommentUID(commentID)
+	if err != nil {
+		return
+	}
+	_ = reposync.WriteReply(rev.RepoPath, revUID, commentUID, *rep, deleted)
+}
 
 type addCommentReq struct {
 	FilePath  string            `json:"filePath"`
@@ -51,14 +103,11 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) error 
 	if err := validCommentType(req.Type); err != nil {
 		return err
 	}
-	if req.Author == "" {
-		// An omitted author is the coding agent; the browser sends "reviewer".
-		req.Author = "agent"
-	}
 	repo, headRef, err := s.reviewRepo(id)
 	if err != nil {
 		return err
 	}
+	req.Author = resolveAuthor(req.Author, repo)
 	sha, _ := repo.ResolveSHA(headRef)
 	// Captured server-side so the stored text always matches the file; line-0 file comments stay empty.
 	snippet := ""
@@ -80,6 +129,7 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
+	s.syncReviewComment(id, c, false)
 	c = review.AnnotateComment(repo, headRef, sha, c)
 	s.notify(id)
 	return writeJSON(w, c)
@@ -177,6 +227,7 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) err
 		return storeErr(err)
 	}
 	reviewID := c.ReviewID
+	s.syncReviewComment(reviewID, c, false)
 	c = review.AnnotateComment(repo, headRef, headSHA, c)
 	s.notify(reviewID)
 	return writeJSON(w, c)
@@ -187,9 +238,13 @@ func (s *Server) handleDeleteComment(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
+	existing, _ := s.Store.GetComment(id)
 	reviewID, err := s.Store.DeleteComment(id)
 	if err != nil {
 		return storeErr(err)
+	}
+	if existing != nil {
+		s.syncReviewComment(reviewID, existing, true)
 	}
 	s.notify(reviewID)
 	return noContent(w)
@@ -211,6 +266,9 @@ func (s *Server) handleSetResolved(w http.ResponseWriter, r *http.Request) error
 	reviewID, err := s.Store.SetCommentResolved(id, req.Resolved)
 	if err != nil {
 		return storeErr(err)
+	}
+	if c, err := s.Store.GetComment(id); err == nil {
+		s.syncReviewComment(reviewID, c, false)
 	}
 	s.notify(reviewID)
 	return noContent(w)
@@ -235,13 +293,16 @@ func (s *Server) handleAddReply(w http.ResponseWriter, r *http.Request) error {
 	if err := validBody(req.Body); err != nil {
 		return err
 	}
-	if req.Author == "" {
-		req.Author = "agent"
+	var repo *git.Repo
+	if comment, err := s.Store.GetComment(commentID); err == nil {
+		repo, _, _ = s.reviewRepo(comment.ReviewID)
 	}
+	req.Author = resolveAuthor(req.Author, repo)
 	rep, reviewID, err := s.Store.AddReply(commentID, req.Body, req.Author)
 	if err != nil {
 		return storeErr(err)
 	}
+	s.syncReviewReply(reviewID, commentID, rep, false)
 	s.notify(reviewID)
 	return writeJSON(w, rep)
 }
@@ -262,6 +323,7 @@ func (s *Server) handleUpdateReply(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return storeErr(err)
 	}
+	s.syncReviewReply(reviewID, rep.CommentID, rep, false)
 	s.notify(reviewID)
 	return writeJSON(w, rep)
 }
@@ -271,9 +333,13 @@ func (s *Server) handleDeleteReply(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	existing, _ := s.Store.GetReply(id)
 	reviewID, err := s.Store.DeleteReply(id)
 	if err != nil {
 		return storeErr(err)
+	}
+	if existing != nil {
+		s.syncReviewReply(reviewID, existing.CommentID, existing, true)
 	}
 	s.notify(reviewID)
 	return noContent(w)

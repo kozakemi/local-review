@@ -37,6 +37,7 @@ func (s *Server) handleBranches(w http.ResponseWriter, r *http.Request) error {
 
 // handleDiff diffs `from` (all → merge-base(base, head); a sha → its parent, so that commit's
 // own changes show) against head, the working tree or the index per uncommitted/unstaged.
+// When exact=true, it diffs `base` directly against `head` (skipping merge-base and ParentSHA).
 func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) error {
 	repo, err := s.repoParam(r)
 	if err != nil {
@@ -45,6 +46,18 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) error {
 	head := r.URL.Query().Get("head")
 	if err := validRef(head); err != nil {
 		return err
+	}
+	if r.URL.Query().Get("exact") == "true" {
+		base := r.URL.Query().Get("base")
+		if err := validRef(base); err != nil {
+			return err
+		}
+		diff, err := repo.Diff(base, head)
+		if err != nil {
+			return err
+		}
+		repo.MarkAttributes(diff)
+		return writeJSON(w, map[string]any{"base": base, "head": head, "files": diff})
 	}
 	from := r.URL.Query().Get("from")
 	uncommitted := r.URL.Query().Get("uncommitted") == "true"
@@ -104,7 +117,7 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) error {
 }
 
 // handleCommits lists base..ref (the branch's own commits) for the "from" picker; with no
-// resolvable base it lists ref's full ancestry.
+// base or no resolvable base it falls back to the main branch (or ref's full ancestry if none).
 func (s *Server) handleCommits(w http.ResponseWriter, r *http.Request) error {
 	repo, err := s.repoParam(r)
 	if err != nil {

@@ -1,6 +1,12 @@
 import { useState } from "react";
-import { useT, type MessageKey } from "../i18n";
-import { AGENT_PROMPTS, PROMPT_GROUPS, PROMPT_PLACEHOLDERS, renderPrompt } from "../prompts";
+import { useLocale, useT, type MessageKey } from "../i18n";
+import {
+  AGENT_PROMPTS,
+  PROMPT_GROUPS,
+  PROMPT_PLACEHOLDERS,
+  promptTemplateFor,
+  renderPrompt,
+} from "../prompts";
 import type { PromptGroup, PromptKind, PromptVars, ReviewVars } from "../prompts";
 import { clearPromptOverride, readPromptOverride, writePromptOverride } from "../storage";
 import { CopyButton } from "./CopyButton";
@@ -25,17 +31,16 @@ type ByKind<T> = Record<PromptKind, T>;
 // Held per kind, not for the shown prompt alone, so switching prompts mid-edit keeps the other's work.
 interface EditorState {
   saved: ByKind<string | null>;
-  drafts: ByKind<string>;
+  // Only holds explicit edits; undefined falls back to saved or the active locale's built-in template.
+  drafts: Partial<ByKind<string>>;
 }
 
 function loadEditorState(repo: string): EditorState {
   const saved = {} as ByKind<string | null>;
-  const drafts = {} as ByKind<string>;
   for (const p of AGENT_PROMPTS) {
     saved[p.kind] = readPromptOverride(repo, p.kind);
-    drafts[p.kind] = saved[p.kind] ?? p.template;
   }
-  return { saved, drafts };
+  return { saved, drafts: {} };
 }
 
 function firstKindOf(group: PromptGroup): PromptKind {
@@ -59,6 +64,7 @@ export function AgentPromptsModal({
   onClose: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const [group, setGroup] = useState<PromptGroup>(PROMPT_GROUPS[0].group);
   const [kinds, setKinds] = useState<Record<PromptGroup, PromptKind>>(initialKinds);
   // Read once at mount; App keys this modal on `repo`, so a switch remounts it.
@@ -66,14 +72,15 @@ export function AgentPromptsModal({
 
   const active = kinds[group];
   const current = AGENT_PROMPTS.find((p) => p.kind === active) ?? AGENT_PROMPTS[0];
+  const builtinTemplate = promptTemplateFor(current.kind, locale);
   // The author belongs to the kind on screen, so it's merged here rather than passed in.
   const promptVars: PromptVars = { ...vars, author: current.author };
   const focuses = AGENT_PROMPTS.filter((p) => p.group === group);
-  const draft = state.drafts[current.kind];
   const saved = state.saved[current.kind];
+  const draft = state.drafts[current.kind] ?? saved ?? builtinTemplate;
   // Dirty against what Save would replace: a saved prompt reopened unedited has nothing to save.
-  const dirty = draft !== (saved ?? current.template);
-  const customised = saved !== null || draft !== current.template;
+  const dirty = draft !== (saved ?? builtinTemplate);
+  const customised = saved !== null || draft !== builtinTemplate;
 
   function edit(value: string) {
     setState((s) => ({ ...s, drafts: { ...s.drafts, [current.kind]: value } }));
@@ -81,15 +88,23 @@ export function AgentPromptsModal({
 
   function save() {
     writePromptOverride(repo, current.kind, draft);
-    setState((s) => ({ ...s, saved: { ...s.saved, [current.kind]: draft } }));
+    setState((s) => {
+      const nextDrafts = { ...s.drafts };
+      delete nextDrafts[current.kind];
+      return { saved: { ...s.saved, [current.kind]: draft }, drafts: nextDrafts };
+    });
   }
 
   function reset() {
     clearPromptOverride(repo, current.kind);
-    setState((s) => ({
-      saved: { ...s.saved, [current.kind]: null },
-      drafts: { ...s.drafts, [current.kind]: current.template },
-    }));
+    setState((s) => {
+      const nextDrafts = { ...s.drafts };
+      delete nextDrafts[current.kind];
+      return {
+        saved: { ...s.saved, [current.kind]: null },
+        drafts: nextDrafts,
+      };
+    });
   }
 
   const currentLabel = t(KIND_LABEL_KEY[current.kind]);

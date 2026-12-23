@@ -6,11 +6,27 @@ import { ViewToggle } from "./ViewToggle";
 import type { DiffStat } from "../diffStats";
 import type { Review, Side } from "../types";
 
+import type { CollabMode } from "../collabMode";
+import type { CompareMode } from "../useReview";
+
 // Repo/head/base pickers + the diff-view controls + reload.
 export interface Selection {
   repo: string;
   repoOptions: ComboOption[];
   onRepoChange: (v: string) => void;
+  compareMode?: CompareMode;
+  onCompareModeChange?: (v: CompareMode) => void;
+  commitBranch?: string;
+  commitBranchOptions?: ComboOption[];
+  onCommitBranchChange?: (v: string) => void;
+  commitBase?: string;
+  commitBaseOptions?: ComboOption[];
+  onCommitBaseChange?: (v: string) => void;
+  commitHead?: string;
+  commitHeadOptions?: ComboOption[];
+  onCommitHeadChange?: (v: string) => void;
+  collabMode?: CollabMode;
+  onCollabModeChange?: (v: CollabMode) => void;
   head: string;
   headOptions: ComboOption[];
   onHeadChange: (v: string) => void;
@@ -94,6 +110,11 @@ interface Props {
 // Both ends spelled out, since no control says what they resolve to — nor that a picked "from"
 // commit's own changes are included (the before side is its parent).
 function rangeLines(s: Selection, st: TopBarStatus, t: TranslateFn): string {
+  if (s.compareMode === "commit") {
+    const fromSha = (s.commitBase || st.baseSha).slice(0, 7);
+    const toSha = (s.commitHead || st.shortSha || "").slice(0, 7);
+    return `${t("topBar.rangeFrom", { from: t("topBar.rangeExactCommit", { sha: fromSha }) })}\n${t("topBar.rangeTo", { to: t("topBar.rangeExactCommit", { sha: toSha }) })}`;
+  }
   const sha = st.baseSha ? `${st.baseSha.slice(0, 7)} — ` : "";
   const from =
     s.from === "all"
@@ -130,6 +151,35 @@ function fileCountTitle(s: Selection, st: TopBarStatus, t: TranslateFn): string 
 // The top toolbar: the selection cluster, the review's readout and actions, and the settings gear.
 export function TopBar({ selection: s, actions, status }: Props) {
   const t = useT();
+  const isCommitMode = s.compareMode === "commit";
+  const isTeamMode = s.collabMode === "team";
+  const reloadDisabled = isCommitMode
+    ? s.loading || !s.repo || !s.commitBase || !s.commitHead
+    : s.loading || !s.repo || !s.head;
+  const modeOptions: { value: CompareMode; label: string; title: string }[] = [
+    {
+      value: "branch",
+      label: t("topBar.modeBranches"),
+      title: t("topBar.modeBranchesTitle"),
+    },
+    {
+      value: "commit",
+      label: t("topBar.modeCommits"),
+      title: t("topBar.modeCommitsTitle"),
+    },
+  ];
+  const collabOptions: { value: CollabMode; label: string; title: string }[] = [
+    {
+      value: "agent",
+      label: t("topBar.collabAgent"),
+      title: t("topBar.collabAgentTitle"),
+    },
+    {
+      value: "team",
+      label: t("topBar.collabTeam"),
+      title: t("topBar.collabTeamTitle"),
+    },
+  ];
   return (
     <header className="topbar">
       <div className="topbar-side">
@@ -160,55 +210,107 @@ export function TopBar({ selection: s, actions, status }: Props) {
           <span className="crumb-sep" aria-hidden="true">
             /
           </span>
-          <Combobox
-            ariaLabel={t("topBar.headBranch")}
-            value={s.head}
-            options={s.headOptions}
-            onChange={s.onHeadChange}
-            disabled={s.loading}
-          />
-          <span className="crumb-sep" aria-hidden="true">
-            →
-          </span>
-          <Combobox
-            ariaLabel={t("topBar.baseBranch")}
-            value={s.base}
-            options={s.baseOptions}
-            onChange={s.onBaseChange}
-            disabled={s.loading || !s.baseRelevant}
-          />
+          {isCommitMode ? (
+            <>
+              <Combobox
+                ariaLabel={t("topBar.commitBranch")}
+                value={s.commitBranch ?? s.head}
+                options={s.commitBranchOptions ?? s.headOptions}
+                onChange={(v) => s.onCommitBranchChange?.(v)}
+                disabled={s.loading}
+                emptyText={t("topBar.noneFound")}
+              />
+              <span className="crumb-sep" aria-hidden="true">
+                /
+              </span>
+              <Combobox
+                ariaLabel={t("topBar.baseCommit")}
+                value={s.commitBase ?? ""}
+                options={s.commitBaseOptions ?? []}
+                onChange={(v) => s.onCommitBaseChange?.(v)}
+                disabled={s.loading}
+                emptyText={t("topBar.noneFound")}
+              />
+              <span className="crumb-sep" aria-hidden="true">
+                →
+              </span>
+              <Combobox
+                ariaLabel={t("topBar.headCommit")}
+                value={s.commitHead ?? ""}
+                options={s.commitHeadOptions ?? []}
+                onChange={(v) => s.onCommitHeadChange?.(v)}
+                disabled={s.loading}
+                emptyText={t("topBar.noneFound")}
+              />
+            </>
+          ) : (
+            <>
+              <Combobox
+                ariaLabel={t("topBar.headBranch")}
+                value={s.head}
+                options={s.headOptions}
+                onChange={s.onHeadChange}
+                disabled={s.loading}
+              />
+              <span className="crumb-sep" aria-hidden="true">
+                →
+              </span>
+              <Combobox
+                ariaLabel={t("topBar.baseBranch")}
+                value={s.base}
+                options={s.baseOptions}
+                onChange={s.onBaseChange}
+                disabled={s.loading || !s.baseRelevant}
+              />
+            </>
+          )}
         </div>
+        {s.onCompareModeChange && (
+          <div className="topbar-group">
+            <ViewToggle
+              ariaLabel={t("topBar.compareMode")}
+              value={s.compareMode ?? "branch"}
+              options={modeOptions}
+              onChange={s.onCompareModeChange}
+              disabled={s.loading || !s.repo}
+            />
+          </div>
+        )}
         {/* The range as a phrase, "from … to …": neither knob names a ref, so it sits apart from the crumbs. */}
         <div className="topbar-group range">
-          <span className="range-word" title={t("topBar.fromTitle")}>
-            {t("topBar.from")}
-          </span>
-          <span title={fromDisabledTitle(s, t)}>
-            <Combobox
-              ariaLabel={t("topBar.diffFrom")}
-              value={s.from}
-              options={s.fromOptions}
-              onChange={s.onFromChange}
-              disabled={s.loading || !fromRelevant(s)}
-              rangePreview
-            />
-          </span>
-          <span className="range-word" title={t("topBar.toTitle")}>
-            {t("topBar.to")}
-          </span>
-          <span title={s.headIsCurrent ? undefined : t("topBar.sideUnavailableTitle")}>
-            <ViewToggle
-              ariaLabel={t("topBar.diffSide")}
-              value={s.side}
-              options={sideOptions(s, t)}
-              onChange={s.onSideChange}
-              disabled={s.loading || !s.headIsCurrent}
-            />
-          </span>
+          {!isCommitMode && (
+            <>
+              <span className="range-word" title={t("topBar.fromTitle")}>
+                {t("topBar.from")}
+              </span>
+              <span title={fromDisabledTitle(s, t)}>
+                <Combobox
+                  ariaLabel={t("topBar.diffFrom")}
+                  value={s.from}
+                  options={s.fromOptions}
+                  onChange={s.onFromChange}
+                  disabled={s.loading || !fromRelevant(s)}
+                  rangePreview
+                />
+              </span>
+              <span className="range-word" title={t("topBar.toTitle")}>
+                {t("topBar.to")}
+              </span>
+              <span title={s.headIsCurrent ? undefined : t("topBar.sideUnavailableTitle")}>
+                <ViewToggle
+                  ariaLabel={t("topBar.diffSide")}
+                  value={s.side}
+                  options={sideOptions(s, t)}
+                  onChange={s.onSideChange}
+                  disabled={s.loading || !s.headIsCurrent}
+                />
+              </span>
+            </>
+          )}
           <button
             className={`btn btn-icon${s.loading ? " is-loading" : ""}`}
             onClick={s.onReload}
-            disabled={s.loading || !s.repo || !s.head}
+            disabled={reloadDisabled}
             title={s.loading ? t("common.loading") : t("topBar.reloadTitle")}
             aria-label={t("topBar.reload")}
             aria-busy={s.loading}
@@ -230,13 +332,31 @@ export function TopBar({ selection: s, actions, status }: Props) {
               <DiffStatBadge stat={status.stat} title={t("topBar.diffStatTitle")} />
             </div>
             <div className="topbar-group">
-              <button
-                className="btn"
-                onClick={actions.onShowPrompts}
-                title={t("topBar.agentPromptsTitle")}
-              >
-                {t("topBar.agentPrompts")}
-              </button>
+              {s.onCollabModeChange && (
+                <ViewToggle
+                  ariaLabel={t("topBar.collabMode")}
+                  value={s.collabMode ?? "agent"}
+                  options={collabOptions}
+                  onChange={s.onCollabModeChange}
+                />
+              )}
+              {isTeamMode ? (
+                <span
+                  className="muted"
+                  style={{ fontSize: "var(--text-sm)", whiteSpace: "nowrap" }}
+                  title={t("topBar.teamSyncTitle")}
+                >
+                  {t("topBar.teamSyncBadge")}
+                </span>
+              ) : (
+                <button
+                  className="btn"
+                  onClick={actions.onShowPrompts}
+                  title={t("topBar.agentPromptsTitle")}
+                >
+                  {t("topBar.agentPrompts")}
+                </button>
+              )}
               <button
                 className="btn"
                 onClick={actions.onShowExport}

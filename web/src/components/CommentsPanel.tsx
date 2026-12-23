@@ -1,3 +1,4 @@
+import { useCollabMode } from "../collabMode";
 import type { CommentFilter, StatusFilter, TypeFilter } from "../commentFilter";
 import {
   ANY,
@@ -89,6 +90,7 @@ export function CommentsPanel({
   onDelete,
 }: Props) {
   const t = useT();
+  const collabMode = useCollabMode();
   const edited = useEditedCommentIds();
   const narrowed = isFiltered(filter);
   const needle = queryNeedle(filter.query);
@@ -97,7 +99,13 @@ export function CommentsPanel({
     filter.author === ANY || authors.includes(filter.author) ? authors : [...authors, filter.author];
   const awaitingFilter = filter.status === "awaiting-you";
   const sortOptions = COMMENT_SORTS.map((o) => ({ value: o.value, label: t(SORT_KEYS[o.value]) }));
-  const statusOptions = STATUS_FILTERS.map((o) => ({ value: o.value, label: t(STATUS_KEYS[o.value]) }));
+  const statusOptions = STATUS_FILTERS.map((o) => ({
+    value: o.value,
+    label:
+      o.value === "awaiting-them" && collabMode === "team"
+        ? t("commentsPanel.statusAwaitingTeam")
+        : t(STATUS_KEYS[o.value]),
+  }));
   const typeOptions = TYPE_FILTERS.map((o) => ({
     value: o.value,
     label: o.value === ANY ? t("commentsPanel.typeAny") : t(TYPE_KEYS[o.value]),

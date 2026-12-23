@@ -57,6 +57,7 @@ func (r *Repo) BatchObjects(specs []string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", r.Path, "cat-file", "--batch")
+	hideWindow(cmd)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	cmd.Env = append(cmd.Env, optionalLocksOff...)
 	cmd.Stdin = strings.NewReader(strings.Join(usable, "\n") + "\n")

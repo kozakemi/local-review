@@ -751,3 +751,42 @@ test("a remembered base equal to the defaulted head is not restored", async () =
 
   expect(result.current.base).toBe("");
 });
+
+test("commit mode loads commits, fetches exact diff, and keeps side on head", async () => {
+  vi.mocked(api.commits).mockResolvedValue({
+    commits: [
+      { sha: "bbbbbbb2222222", shortSha: "bbbbbbb", subject: "second", relDate: "1h ago" },
+      { sha: "aaaaaaa1111111", shortSha: "aaaaaaa", subject: "first", relDate: "2h ago" },
+    ],
+  });
+  const { result } = renderHook(() => useReview());
+  await waitFor(() => expect(result.current.review).not.toBeNull());
+
+  act(() => result.current.setCompareMode("commit"));
+  await waitFor(() => expect(result.current.commitHead).toBe("bbbbbbb2222222"));
+  expect(result.current.commitBase).toBe("aaaaaaa1111111");
+  expect(result.current.side).toBe("head");
+
+  await waitFor(() =>
+    expect(api.diff).toHaveBeenLastCalledWith("A", "bbbbbbb2222222", {
+      from: "all",
+      base: "aaaaaaa1111111",
+      exact: true,
+      uncommitted: false,
+      unstaged: true,
+    })
+  );
+  expect(result.current.shortSha).toBe("bbbbbbb");
+
+  // Switching the commit branch refetches commits for that branch and resets default commits.
+  vi.mocked(api.commits).mockResolvedValue({
+    commits: [
+      { sha: "ddddddd4444444", shortSha: "ddddddd", subject: "fourth", relDate: "10m ago" },
+      { sha: "ccccccc3333333", shortSha: "ccccccc", subject: "third", relDate: "20m ago" },
+    ],
+  });
+  act(() => result.current.setCommitBranch("feat"));
+  await waitFor(() => expect(result.current.commitHead).toBe("ddddddd4444444"));
+  expect(result.current.commitBase).toBe("ccccccc3333333");
+  expect(api.commits).toHaveBeenCalledWith("A", "feat", "", 50);
+});

@@ -47,6 +47,7 @@ import { commentsFor, groupByPath } from "./commentsByPath";
 import { commentSignal, pathSignal } from "./cardSignals";
 import { CommentIdsContext } from "./commentRef";
 import { diffRowHeight, estFileHeight } from "./fileHeight";
+import { setCollabMode, syncCollabMode, useCollabMode } from "./collabMode";
 import { useDefaultLayout } from "./diffLayout";
 import { offsetOf, useFonts } from "./fonts";
 import { totalStat } from "./diffStats";
@@ -69,6 +70,16 @@ export default function App() {
     changeHead,
     base,
     setBase,
+    compareMode,
+    setCompareMode,
+    commitBranch,
+    setCommitBranch,
+    commitBase,
+    setCommitBase,
+    commitHead,
+    setCommitHead,
+    commitBaseOptions,
+    commitHeadOptions,
     review,
     files,
     baseSha,
@@ -187,6 +198,10 @@ export default function App() {
     if (review) pruneDrafts(review.id, review.comments ?? []);
   }, [review]);
 
+  useEffect(() => {
+    syncCollabMode();
+  }, []);
+
   // Both stores ignore the empty repo the first render carries, having seeded from the remembered one.
   useEffect(() => {
     setThemeRepo(repo);
@@ -268,6 +283,7 @@ export default function App() {
   // will mount at, or every card below it jumps when it does.
   const rowH = diffRowHeight(offsetOf(fonts, "monoOffset"));
   const layout = useDefaultLayout();
+  const collabMode = useCollabMode();
   const estHeight = (f: FileDiff) => {
     const path = f.newPath || f.oldPath;
     return estFileHeight({
@@ -363,6 +379,19 @@ export default function App() {
             changeRepo(v);
             setString(LS.repo, v);
           },
+          compareMode,
+          onCompareModeChange: setCompareMode,
+          commitBranch,
+          commitBranchOptions: headOptions,
+          onCommitBranchChange: setCommitBranch,
+          commitBase,
+          commitBaseOptions,
+          onCommitBaseChange: setCommitBase,
+          commitHead,
+          commitHeadOptions,
+          onCommitHeadChange: setCommitHead,
+          collabMode,
+          onCollabModeChange: setCollabMode,
           head,
           headOptions,
           onHeadChange: changeHead,
@@ -519,7 +548,7 @@ export default function App() {
                       <DiffView
                         file={f}
                         repo={repo}
-                        headRef={review.headRef}
+                        headRef={compareMode === "commit" && commitHead ? commitHead : review.headRef}
                         baseRef={baseSha}
                         side={side}
                         comments={fileComments}

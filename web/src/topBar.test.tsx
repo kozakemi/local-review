@@ -313,3 +313,85 @@ test("a single repo reads as a name, not a picker", () => {
   rerender(<TopBar selection={two} actions={actions} status={status} />);
   expect(screen.getByLabelText("repository")).toBeTruthy();
 });
+
+test("commit mode shows commit pickers, hides worktree toggle, and describes exact commits", () => {
+  let mode = "branch";
+  const commitOpts = [
+    { value: "aaaaaaa1111111", label: "aaaaaaa  First commit" },
+    { value: "bbbbbbb2222222", label: "bbbbbbb  Second commit" },
+  ];
+  render(
+    <TopBar
+      selection={{
+        ...selection,
+        compareMode: "commit",
+        onCompareModeChange: (v) => {
+          mode = v;
+        },
+        commitBase: "aaaaaaa1111111",
+        commitBaseOptions: commitOpts,
+        onCommitBaseChange: () => {},
+        commitHead: "bbbbbbb2222222",
+        commitHeadOptions: commitOpts,
+        onCommitHeadChange: () => {},
+      }}
+      actions={actions}
+      status={status}
+    />
+  );
+
+  // Branch-only controls are replaced by commit branch + base/target commit pickers.
+  expect(screen.getByLabelText("commit branch")).toBeTruthy();
+  expect(screen.getByLabelText("base commit")).toBeTruthy();
+  expect(screen.getByLabelText("target commit")).toBeTruthy();
+  expect(screen.queryByLabelText("head branch")).toBeNull();
+  expect(screen.queryByLabelText("base branch")).toBeNull();
+  expect(screen.queryByLabelText("diff side")).toBeNull();
+  expect(screen.queryByLabelText("diff from")).toBeNull();
+
+  // Readout tooltip names both exact commits.
+  const count = screen.getByText("5 files");
+  expect(count.getAttribute("title")).toContain("aaaaaaa (exact commit)");
+  expect(count.getAttribute("title")).toContain("bbbbbbb (exact commit)");
+
+  // Switching back to Branches fires the callback.
+  fireEvent.click(screen.getByRole("button", { name: "Branches" }));
+  expect(mode).toBe("branch");
+});
+
+test("team collaboration mode hides Agent prompts and shows Git sync indicator", () => {
+  let collab = "agent";
+  const { rerender } = render(
+    <TopBar
+      selection={{
+        ...selection,
+        collabMode: "agent",
+        onCollabModeChange: (v) => {
+          collab = v;
+        },
+      }}
+      actions={actions}
+      status={status}
+    />
+  );
+
+  expect(screen.getByRole("button", { name: "Agent prompts" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Team" }));
+  expect(collab).toBe("team");
+
+  rerender(
+    <TopBar
+      selection={{
+        ...selection,
+        collabMode: "team",
+        onCollabModeChange: (v) => {
+          collab = v;
+        },
+      }}
+      actions={actions}
+      status={status}
+    />
+  );
+  expect(screen.queryByRole("button", { name: "Agent prompts" })).toBeNull();
+  expect(screen.getByText("Git sync · .local-review/")).toBeTruthy();
+});

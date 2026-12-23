@@ -3,7 +3,13 @@ import { expect, test } from "vitest";
 // A saved prompt outlives the review it was edited against, so the review-specific
 // values live in the template as placeholders. These pin the substitution rules and,
 // more importantly, that the shipped templates only use names that resolve.
-import { AGENT_PROMPTS, PROMPT_GROUPS, PROMPT_PLACEHOLDERS, renderPrompt } from "./prompts";
+import {
+  AGENT_PROMPTS,
+  PROMPT_GROUPS,
+  PROMPT_PLACEHOLDERS,
+  getAgentPrompts,
+  renderPrompt,
+} from "./prompts";
 
 const vars = {
   origin: "http://127.0.0.1:7777",
@@ -109,4 +115,24 @@ test("every prompt belongs to a listed group, and every group has a prompt", () 
   const groups = new Set(PROMPT_GROUPS.map((g) => g.group));
   for (const p of AGENT_PROMPTS) expect(groups.has(p.group), `${p.kind} group`).toBe(true);
   for (const g of groups) expect(AGENT_PROMPTS.some((p) => p.group === g), g).toBe(true);
+});
+
+test("localized templates (en, zh-CN, ja) preserve placeholders, API contract, and authors", () => {
+  for (const loc of ["en", "zh-CN", "ja"] as const) {
+    for (const p of getAgentPrompts(loc)) {
+      const rendered = renderPrompt(p.template, { ...vars, author: p.author });
+      expect(rendered, `${loc} ${p.kind}`).not.toMatch(/\{\{/);
+      expect(rendered, `${loc} ${p.kind}`).toContain("http://127.0.0.1:7777/api/");
+      if (p.group === "reply") {
+        expect(p.template, `${loc} ${p.kind}`).toContain('"Addressing these comments"');
+        expect(p.template, `${loc} ${p.kind}`).toContain("export.md?instructions=true");
+      } else {
+        expect(p.template, `${loc} ${p.kind}`).toContain("/comments?author=");
+        expect(p.template, `${loc} ${p.kind}`).toContain("git diff {{baseRef}}...{{headRef}}");
+        expect(rendered, `${loc} ${p.kind}`).toContain(`"author": "${p.author}"`);
+      }
+    }
+  }
+  expect(getAgentPrompts("zh-CN")[0].template).toContain("请使用中文");
+  expect(getAgentPrompts("ja")[0].template).toContain("日本語で記述");
 });

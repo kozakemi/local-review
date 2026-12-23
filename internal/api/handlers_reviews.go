@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"local-review/internal/export"
+	"local-review/internal/reposync"
 	"local-review/internal/review"
 	"local-review/internal/store"
 )
@@ -44,9 +45,17 @@ func (s *Server) handleCreateReview(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
+	// Import any reviews/comments pulled from git before creating or resuming (team mode only).
+	teamMode := s.isTeamMode()
+	if teamMode {
+		_, _ = reposync.SyncFromRepo(repo.Path, s.Store)
+	}
 	rev, err := s.Store.CreateOrGetReview(repo.Path, base, req.Head, sha)
 	if err != nil {
 		return err
+	}
+	if teamMode {
+		_ = reposync.WriteReviewMeta(repo.Path, *rev)
 	}
 	s.annotateReview(rev)
 	return writeJSON(w, rev)
@@ -70,6 +79,14 @@ func (s *Server) loadAnnotatedReview(r *http.Request) (*store.Review, error) {
 	if err != nil {
 		return nil, storeErr(err)
 	}
+	if rev.RepoPath != "" && s.isTeamMode() {
+		if changed, err := reposync.SyncFromRepo(rev.RepoPath, s.Store); err == nil && changed {
+			rev, err = s.Store.GetReview(id)
+			if err != nil {
+				return nil, storeErr(err)
+			}
+		}
+	}
 	s.annotateReview(rev)
 	return rev, nil
 }
@@ -79,8 +96,19 @@ func (s *Server) handleResetReview(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	before, _ := s.Store.GetReview(id)
 	if err := s.Store.ResetReview(id); err != nil {
 		return err
+	}
+	if s.isTeamMode() && before != nil && before.RepoPath != "" {
+		if revUID, err := s.Store.EnsureReviewUID(id); err == nil {
+			for _, c := range before.Comments {
+				_ = reposync.WriteComment(before.RepoPath, revUID, c, true)
+			}
+		}
+		if after, err := s.Store.GetReview(id); err == nil {
+			_ = reposync.WriteReviewMeta(after.RepoPath, *after)
+		}
 	}
 	s.notify(id)
 	return noContent(w)
@@ -151,6 +179,11 @@ func (s *Server) handleSetSummary(w http.ResponseWriter, r *http.Request) error 
 	}
 	if err := s.Store.SetReviewSummary(id, strings.TrimSpace(req.Summary)); err != nil {
 		return storeErr(err)
+	}
+	if s.isTeamMode() {
+		if rev, err := s.Store.GetReview(id); err == nil && rev.RepoPath != "" {
+			_ = reposync.WriteReviewMeta(rev.RepoPath, *rev)
+		}
 	}
 	s.notify(id)
 	return noContent(w)

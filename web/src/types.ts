@@ -21,10 +21,12 @@ export interface Commit {
 }
 
 // The diff view's two axes, transient (not review identity). `from` is "all" (merge-base) or a commit sha, inclusive —
-// the server diffs from its parent. `uncommitted` moves the after side to the working tree, or the index when !unstaged.
+// the server diffs from its parent. When `exact` is true, `base` and `head` are compared directly without merge-base
+// or parent resolution. `uncommitted` moves the after side to the working tree, or the index when !unstaged.
 export type DiffOpts = {
   from: string;
   base?: string;
+  exact?: boolean;
   uncommitted: boolean;
   unstaged: boolean;
 };

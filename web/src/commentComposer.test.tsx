@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 // The type picker is a radiogroup of pills rather than a select, so the keyboard
 // contract is ours to hold: one tab stop for the group, arrows move (and wrap)
 // the selection, and whatever is selected is what onSubmit carries.
+import { setCollabMode } from "./collabMode";
 import { CommentComposer } from "./components/CommentComposer";
 
 function pill(type: string) {
@@ -158,4 +159,17 @@ test("a changed type alone counts as something to lose", () => {
 
   fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
   expect(onCancel).not.toHaveBeenCalled();
+});
+
+test("uses team placeholder when collaboration mode is team", () => {
+  setCollabMode("agent");
+  const { rerender } = render(<CommentComposer onSubmit={() => {}} onCancel={() => {}} />);
+  expect(screen.getByPlaceholderText("Leave a comment for the agent…")).toBeTruthy();
+
+  setCollabMode("team");
+  rerender(<CommentComposer onSubmit={() => {}} onCancel={() => {}} />);
+  expect(screen.getByPlaceholderText("Leave a comment for your team…")).toBeTruthy();
+  expect(screen.queryByPlaceholderText("Leave a comment for the agent…")).toBeNull();
+
+  setCollabMode("agent");
 });

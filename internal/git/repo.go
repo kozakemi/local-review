@@ -50,6 +50,7 @@ func (r *Repo) runIn(env []string, input string, args ...string) (string, error)
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Path}, args...)...)
+	hideWindow(cmd)
 	// GIT_TERMINAL_PROMPT=0: never block on a credential prompt.
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	cmd.Env = append(cmd.Env, env...)

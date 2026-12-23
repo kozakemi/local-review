@@ -1,3 +1,5 @@
+//go:build !desktop
+
 // Command local-review serves a local git review UI and API from a single binary.
 package main
 
@@ -6,23 +8,17 @@ import (
 	"embed"
 	"flag"
 	"fmt"
-	"io/fs"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
-	"path"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
-	"local-review/internal/api"
-	"local-review/internal/git"
-	"local-review/internal/store"
+	"local-review/internal/config"
+	"local-review/internal/server"
 )
 
 //go:embed all:web/dist
@@ -35,7 +31,7 @@ var version = "dev"
 func main() {
 	var (
 		rootPath    = flag.String("root", ".", "path to a git repository, or to a folder containing one or more of them")
-		port        = flag.Int("port", 7777, "port to listen on")
+		port        = flag.Int("port", config.DefaultPort, "port to listen on")
 		retention   = flag.Int("retention-days", 30, "delete draft reviews older than this many days on startup (0 or less disables pruning)")
 		noOpen      = flag.Bool("no-open", false, "do not open the browser on start")
 		dataDir     = flag.String("data-dir", "", "directory for local-review's data (SQLite DB); defaults to ~/.local-review")
@@ -48,143 +44,41 @@ func main() {
 		return
 	}
 
-	absRoot, err := filepath.Abs(*rootPath)
-	if err != nil {
-		log.Fatalf("resolve root path: %v", err)
-	}
-	if info, err := os.Stat(absRoot); err != nil || !info.IsDir() {
-		log.Fatalf("%s is not a directory", absRoot)
-	}
-
-	dbPath, err := resolveDBPath(*dataDir)
+	inst, err := server.Start(server.Options{
+		Root:          *rootPath,
+		Port:          *port,
+		RetentionDays: *retention,
+		DataDir:       *dataDir,
+		StaticFS:      embeddedWeb,
+		StaticPrefix:  "web/dist",
+		Version:       version,
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	st, err := store.Open(dbPath)
-	if err != nil {
-		log.Fatalf("open store (%s): %v", dbPath, err)
-	}
-	defer st.Close()
-
-	// A non-positive retention would put the cutoff at/after now and wipe every draft.
-	if *retention <= 0 {
-		log.Print("retention-days <= 0: draft pruning disabled")
-	} else if n, err := st.PruneDrafts(time.Duration(*retention) * 24 * time.Hour); err != nil {
-		log.Printf("prune drafts: %v", err)
-	} else if n > 0 {
-		log.Printf("pruned %d stale draft review(s)", n)
-	}
-
-	mux := http.NewServeMux()
-	api.New(absRoot, st).Routes(mux)
-	mountStatic(mux)
-
-	addr := fmt.Sprintf("127.0.0.1:%d", *port)
-	url := "http://" + addr
-
-	// Bind before opening the browser, so a port-in-use failure aborts first.
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatalf("listen on %s: %v", addr, err)
-	}
-
-	if git.IsRepo(absRoot) {
-		log.Printf("local-review %s serving the repository at %s", version, absRoot)
-	} else {
-		log.Printf("local-review %s serving repositories in %s", version, absRoot)
-	}
-	log.Printf("db: %s", dbPath)
-	log.Printf("listening on %s", url)
-
-	baseCtx, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
-
-	srv := &http.Server{
-		// WithSameOrigin sits inside the logger so a refused write is logged like any other 4xx.
-		Handler:     api.WithErrorLogging(api.WithSameOrigin(mux)),
-		BaseContext: func(net.Listener) context.Context { return baseCtx },
-		// No ReadTimeout/WriteTimeout: those would abort the long-lived SSE streams.
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }()
 
 	if !*noOpen {
-		go openBrowser(url)
+		go openBrowser(inst.URL())
 	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	select {
-	case err := <-serveErr:
+	case err := <-inst.ServeErr():
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = inst.Shutdown(ctx)
 		if err != nil && err != http.ErrServerClosed {
 			log.Fatalf("serve: %v", err)
 		}
 	case s := <-sig:
 		log.Printf("received %s, shutting down", s)
-		// Cancel request contexts first so SSE streams return at once; DB writes use
-		// context.Background, so no mutation is cut short.
-		cancelBase()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(ctx); err != nil {
+		if err := inst.Shutdown(ctx); err != nil {
 			log.Printf("graceful shutdown: %v", err)
 		}
 	}
-}
-
-func resolveDBPath(dir string) (string, error) {
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
-		dir = filepath.Join(home, ".local-review")
-	} else {
-		dir = expandHome(dir)
-	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return "", fmt.Errorf("resolve data dir %q: %w", dir, err)
-	}
-	if err := os.MkdirAll(abs, 0o755); err != nil {
-		return "", fmt.Errorf("create data dir %s: %w", abs, err)
-	}
-	return filepath.Join(abs, "local-review.db"), nil
-}
-
-func expandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(p, "~"))
-		}
-	}
-	return p
-}
-
-func mountStatic(mux *http.ServeMux) {
-	sub, err := fs.Sub(embeddedWeb, "web/dist")
-	if err != nil {
-		log.Printf("static assets unavailable: %v", err)
-		return
-	}
-	fileServer := http.FileServer(http.FS(sub))
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// An unknown /api/* path must 404 as JSON, not fall through to index.html.
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":"not found"}`))
-			return
-		}
-		// path.Clean, not filepath.Clean: the io/fs lookup is slash-separated even on Windows.
-		if _, err := fs.Stat(sub, path.Clean(r.URL.Path[1:])); err == nil || r.URL.Path == "/" {
-			fileServer.ServeHTTP(w, r)
-			return
-		}
-		r.URL.Path = "/"
-		fileServer.ServeHTTP(w, r)
-	})
 }
 
 func openBrowser(url string) {

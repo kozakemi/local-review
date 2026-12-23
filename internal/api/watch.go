@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"local-review/internal/git"
+	"local-review/internal/reposync"
+	"local-review/internal/store"
 )
 
 const watchInterval = 1500 * time.Millisecond
@@ -17,9 +19,11 @@ const watchInterval = 1500 * time.Millisecond
 const refsInterval = 12 * time.Second
 
 // watchRegistry runs one ref-counted poller per review with live SSE subscribers, turning
-// out-of-band edits into `diff` pings and ref moves into `refs` pings.
+// out-of-band edits into `diff` pings, ref moves into `refs` pings, and `.local-review/`
+// changes into `meta` pings after syncing them into the local store.
 type watchRegistry struct {
 	hub    *hub
+	store  *store.Store
 	mu     sync.Mutex
 	active map[int64]*watchEntry
 }
@@ -29,8 +33,8 @@ type watchEntry struct {
 	cancel context.CancelFunc
 }
 
-func newWatchRegistry(hub *hub) *watchRegistry {
-	return &watchRegistry{hub: hub, active: map[int64]*watchEntry{}}
+func newWatchRegistry(hub *hub, st *store.Store) *watchRegistry {
+	return &watchRegistry{hub: hub, store: st, active: map[int64]*watchEntry{}}
 }
 
 // start adds one subscriber, spawning the poller on the first; every start must be paired with a stop.
@@ -64,7 +68,7 @@ func (wr *watchRegistry) poll(ctx context.Context, reviewID int64, repoPath stri
 	repo := git.New(repoPath)
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
-	var lastRefs, lastTree string
+	var lastRefs, lastTree, lastSync string
 	var refsReadAt time.Time
 	var seeded bool
 	for {
@@ -86,17 +90,31 @@ func (wr *watchRegistry) poll(ctx context.Context, reviewID int64, repoPath stri
 				refs, refsReadAt = read, time.Now()
 			}
 			movedRefs := refs != lastRefs
-			lastRefs, lastTree = refs, tree
+			teamMode := storeCollabMode(wr.store) == collabModeTeam
+			syncFP := lastSync
+			if teamMode {
+				syncFP = reposync.Fingerprint(repoPath)
+			}
+			movedSync := teamMode && syncFP != lastSync
+			lastRefs, lastTree, lastSync = refs, tree, syncFP
 			if !seeded {
 				// Seed the baselines so connecting doesn't self-fire.
 				seeded = true
 				continue
+			}
+			syncChanged := false
+			if movedSync {
+				if changed, err := reposync.SyncFromRepo(repoPath, wr.store); err == nil {
+					syncChanged = changed
+				}
 			}
 			// A ref move is the superset: it carries the diff the client would refetch anyway.
 			if movedRefs {
 				wr.hub.publish(reviewID, true, true)
 			} else if movedTree {
 				wr.hub.publish(reviewID, true, false)
+			} else if syncChanged {
+				wr.hub.publish(reviewID, false, false)
 			}
 		}
 	}

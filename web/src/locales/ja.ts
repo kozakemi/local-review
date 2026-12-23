@@ -63,6 +63,24 @@ export const ja: Record<MessageKey, string> = {
   "topBar.baseBranch": "base ブランチ",
   "topBar.diffFrom": "Diff 開始点",
   "topBar.diffSide": "Diff 対象",
+  "topBar.compareMode": "比較モード",
+  "topBar.modeBranches": "ブランチ",
+  "topBar.modeBranchesTitle": "ブランチをベース（マージベース）または作業ツリーと比較",
+  "topBar.modeCommits": "コミット",
+  "topBar.modeCommitsTitle": "任意の2つのコミットを直接比較（完全一致 Diff）",
+  "topBar.baseCommit": "ベースコミット",
+  "topBar.headCommit": "対象コミット",
+  "topBar.commitBranch": "コミット対象ブランチ",
+  "topBar.collabMode": "コラボモード",
+  "topBar.collabAgent": "Agent",
+  "topBar.collabAgentTitle": "コーディングエージェントと連携（プロンプトと返信手順を表示）",
+  "topBar.collabTeam": "チーム",
+  "topBar.collabTeamTitle": "Git 管理の .local-review/ ファイルでチームメンバーと共同レビュー",
+  "topBar.teamSyncBadge": "Git 同期 · .local-review/",
+  "topBar.teamSyncTitle": "コメントと返信は .local-review/ に保存され、git commit / push / pull で共有されます",
+  "topBar.rangeExactCommit": "{sha}（固定コミット）",
+  "topBar.commitUnavailableTitle":
+    "2つの固定コミットを比較中は作業ツリー・ステージ済み切替を非表示にします",
   "topBar.from": "開始",
   "topBar.fromTitle":
     "ブランチ内の特定のコミットから Diff を開始します。そのコミット自体の変更も含まれるため、最も古いものを選択すると「すべて」と同じになります。",
@@ -211,6 +229,7 @@ export const ja: Record<MessageKey, string> = {
   "comment.typeNit": "軽微",
   "comment.addComment": "コメントを追加",
   "comment.placeholder": "エージェントへのコメントを入力…",
+  "comment.placeholderTeam": "チームやメンバーへのコメントを入力…",
   "comment.replyPlaceholder": "返信…",
   "comment.discardPrompt": "入力内容を破棄しますか？ もう一度 Esc で破棄",
   "comment.keepEditing": "編集を続ける",
@@ -262,6 +281,7 @@ export const ja: Record<MessageKey, string> = {
   "commentsPanel.statusOutdated": "古い位置",
   "commentsPanel.statusAwaitingYou": "あなたの返信待ち",
   "commentsPanel.statusAwaitingAgent": "エージェントの返信待ち",
+  "commentsPanel.statusAwaitingTeam": "メンバーの返信待ち",
   "commentsPanel.typeAny": "すべての種別",
   "commentsPanel.authorAny": "すべての投稿者",
   "commentsPanel.empty": "Diff の行番号をクリックしてコメントを追加できます。",
@@ -282,6 +302,7 @@ export const ja: Record<MessageKey, string> = {
   "summary.hideCommentsPanelTitle": "コメントパネルを隠す ( ] )",
   "summary.title": "サマリー",
   "summary.placeholder": "コメントを処理する前にエージェントへ伝えておくべきことはありますか？",
+  "summary.placeholderTeam": "このレビューについてチームに伝えておきたいことはありますか？",
   "summary.addSummary": "+ レビューサマリーを追加",
 
   // FindBar (FindBar.tsx)
@@ -311,6 +332,8 @@ export const ja: Record<MessageKey, string> = {
   "exportModal.agentReplyInstructions": "エージェント返信手順",
   "exportModal.agentReplyInstructionsTitle":
     "コーディングエージェントが HTTP 経由でこれらのコメントに返信するための手順を末尾に追加します",
+  "exportModal.teamNote":
+    "チームモード: コメントは Git の .local-review/ で同期されます。引き継ぎ用に Markdown をコピーまたはダウンロードできます。",
   "exportModal.copyMarkdown": "Markdown をコピー",
   "exportModal.downloadMd": ".md をダウンロード",
 
@@ -361,6 +384,10 @@ export const ja: Record<MessageKey, string> = {
   "settings.layout": "レイアウト",
   "settings.layoutAria": "デフォルトの Diff レイアウト",
   "settings.layoutNote": "各ファイルの統合／分割トグルはこの設定より優先されます。",
+  "settings.collabMode": "コラボモード",
+  "settings.collabModeAria": "コラボモード",
+  "settings.collabModeNote":
+    "Agent モードではプロンプトと返信手順を表示します。チームモードではエージェント向け UI を隠し、Git 同期の .local-review/ に集中できます。",
   "settings.syntaxLanguages": "シンタックス言語",
   "settings.mapFilesToLanguages": "ファイルと言語をマッピング…",
   "settings.languagesNoteEmpty":

@@ -36,6 +36,13 @@ const timeFmt = time.RFC3339
 
 func nowStr() string { return time.Now().UTC().Format(timeFmt) }
 
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return nowStr()
+	}
+	return t.UTC().Format(timeFmt)
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }

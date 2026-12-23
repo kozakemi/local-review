@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useCollabMode } from "../collabMode";
 import { useT } from "../i18n";
 import { LS, getBool, setBool } from "../storage";
 import { CopyButton } from "./CopyButton";
@@ -14,17 +15,20 @@ interface Props {
 
 export function ExportModal({ reviewId, onClose }: Props) {
   const t = useT();
+  const collabMode = useCollabMode();
+  const isTeamMode = collabMode === "team";
   const [markdown, setMarkdown] = useState("");
   const [filename, setFilename] = useState("review.md");
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"preview" | "raw">("preview");
   const [instructions, setInstructions] = useState(() => getBool(LS.exportInstructions));
+  const includeInstructions = isTeamMode ? false : instructions;
 
   useEffect(() => {
     // `ignore` drops an out-of-order response: the instructions checkbox refires this.
     let ignore = false;
     api
-      .export(reviewId, instructions)
+      .export(reviewId, includeInstructions)
       .then((r) => {
         if (ignore) return;
         setError(null);
@@ -37,7 +41,7 @@ export function ExportModal({ reviewId, onClose }: Props) {
     return () => {
       ignore = true;
     };
-  }, [reviewId, instructions]);
+  }, [reviewId, includeInstructions]);
 
   function download() {
     const blob = new Blob([markdown], { type: "text/markdown" });
@@ -66,20 +70,26 @@ export function ExportModal({ reviewId, onClose }: Props) {
       }
       actions={
         <>
-          <label
-            className="checkbox"
-            title={t("exportModal.agentReplyInstructionsTitle")}
-          >
-            <input
-              type="checkbox"
-              checked={instructions}
-              onChange={(e) => {
-                setInstructions(e.target.checked);
-                setBool(LS.exportInstructions, e.target.checked);
-              }}
-            />
-            {t("exportModal.agentReplyInstructions")}
-          </label>
+          {isTeamMode ? (
+            <span className="muted" style={{ fontSize: "var(--text-sm)", marginRight: "auto" }}>
+              {t("exportModal.teamNote")}
+            </span>
+          ) : (
+            <label
+              className="checkbox"
+              title={t("exportModal.agentReplyInstructionsTitle")}
+            >
+              <input
+                type="checkbox"
+                checked={instructions}
+                onChange={(e) => {
+                  setInstructions(e.target.checked);
+                  setBool(LS.exportInstructions, e.target.checked);
+                }}
+              />
+              {t("exportModal.agentReplyInstructions")}
+            </label>
+          )}
           <CopyButton
             className="btn copy-btn"
             text={markdown}

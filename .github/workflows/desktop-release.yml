@@ -1,0 +1,337 @@
+name: desktop-release
+
+# Cross-platform Wails v2 desktop build & release matrix.
+# - Push a version tag (`v*`) to build all platforms and publish a GitHub Release.
+# - Trigger manually via workflow_dispatch to build and inspect artifacts without releasing.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+# Avoid overlapping runs for the same tag/ref racing on release assets.
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: local-review-desktop
+  WAILS_VERSION: latest
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+            goos: windows
+            goarch: amd64
+            artifact: local-review-desktop-windows-amd64
+          - os: windows-latest
+            platform: windows/arm64
+            goos: windows
+            goarch: arm64
+            artifact: local-review-desktop-windows-arm64
+          # Both macOS targets run on macos-latest (arm64); Go + Xcode CLT
+          # cross-compile darwin/amd64 cleanly without relying on retired Intel runners.
+          - os: macos-latest
+            platform: darwin/amd64
+            goos: darwin
+            goarch: amd64
+            artifact: local-review-desktop-darwin-amd64
+          - os: macos-latest
+            platform: darwin/arm64
+            goos: darwin
+            goarch: arm64
+            artifact: local-review-desktop-darwin-arm64
+          - os: ubuntu-24.04
+            platform: linux/amd64
+            goos: linux
+            goarch: amd64
+            artifact: local-review-desktop-linux-amd64
+          - os: ubuntu-24.04-arm
+            platform: linux/arm64
+            goos: linux
+            goarch: arm64
+            artifact: local-review-desktop-linux-arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            short_sha="${GITHUB_SHA:0:7}"
+            echo "version=0.0.0-dev+${short_sha}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Build the frontend once with Bun (matching ci.yml / release.yml).
+      # `wails build -s` reuses web/dist directly so frontend tooling stays consistent.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # The version web/bun.lock was written by.
+          bun-version: 1.4.0
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - name: Build frontend
+        run: bun run build
+        working-directory: web
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Ubuntu 24.04 ships libwebkit2gtk-4.1-dev (4.0 was removed), so we also
+      # pass `-tags desktop,webkit2_41` to `wails build` on Linux below.
+      - name: Install Linux dependencies
+        if: matrix.goos == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            pkg-config
+
+      - name: Install Wails CLI v2
+        shell: bash
+        run: |
+          go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/wails" version
+
+      # Optional: install NSIS on Windows amd64 to produce an installer alongside the .exe.
+      - name: Install NSIS (Windows amd64)
+        if: matrix.goos == 'windows' && matrix.goarch == 'amd64'
+        continue-on-error: true
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+
+      - name: Build Wails desktop app
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # -s skips Wails' internal frontend build because Bun already produced web/dist.
+          # -tags desktop selects the root //go:build desktop entrypoint instead of CLI main.go.
+          # -skipbindings avoids Wails compiling the root package without -tags desktop
+          # (which would execute the CLI main.go during bindings inspection).
+          tags="desktop"
+          if [[ "${{ matrix.goos }}" == "linux" ]]; then
+            tags="desktop,webkit2_41"
+          fi
+          wails build \
+            -clean \
+            -s \
+            -skipbindings \
+            -tags "${tags}" \
+            -platform "${{ matrix.platform }}" \
+            -ldflags "-s -w -X main.version=${VERSION}"
+
+      # Build the NSIS installer separately if `makensis` is available (best-effort).
+      - name: Build NSIS installer (Windows amd64)
+        if: matrix.goos == 'windows' && matrix.goarch == 'amd64'
+        continue-on-error: true
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if command -v makensis >/dev/null 2>&1 || [ -f "/c/Program Files (x86)/NSIS/makensis.exe" ]; then
+            export PATH="$PATH:/c/Program Files (x86)/NSIS"
+            wails build -s -skipbindings -tags desktop -platform "${{ matrix.platform }}" -nsis -ldflags "-s -w -X main.version=${VERSION}"
+          else
+            echo "makensis not found; skipping NSIS installer build"
+          fi
+
+      # ------------------------------------------------------------------
+      # Optional macOS code signing & notarization
+      # ------------------------------------------------------------------
+      # To enable signed & notarized macOS builds, add these repository secrets:
+      #   APPLE_CERTIFICATE_P12       - Base64-encoded Developer ID Application .p12 certificate
+      #   APPLE_CERTIFICATE_PASSWORD  - Password protecting the .p12 file
+      #   APPLE_SIGNING_IDENTITY      - e.g. "Developer ID Application: Your Name (TEAMID)"
+      #   APPLE_ID                    - Apple ID email used for notarytool
+      #   APPLE_APP_PASSWORD          - App-specific password for notarytool
+      #   APPLE_TEAM_ID               - 10-character Apple Developer Team ID
+      #
+      # Then uncomment the step below:
+      # - name: Sign and notarize macOS app
+      #   if: matrix.goos == 'darwin' && env.APPLE_CERTIFICATE_P12 != ''
+      #   env:
+      #     APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+      #     APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      #     APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      #     APPLE_ID: ${{ secrets.APPLE_ID }}
+      #     APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      #     APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      #   shell: bash
+      #   run: |
+      #     KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+      #     KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+      #     security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+      #     security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+      #     security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+      #
+      #     echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+      #     security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
+      #       -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+      #     security list-keychain -d user -s "$KEYCHAIN_PATH"
+      #
+      #     APP_PATH=$(find build/bin -maxdepth 1 -name '*.app' -print -quit)
+      #     codesign --force --deep --options runtime --timestamp \
+      #       --sign "$APPLE_SIGNING_IDENTITY" "$APP_PATH"
+      #
+      #     ZIP_PATH="$RUNNER_TEMP/notarize.zip"
+      #     ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
+      #     xcrun notarytool submit "$ZIP_PATH" \
+      #       --apple-id "$APPLE_ID" \
+      #       --password "$APPLE_APP_PASSWORD" \
+      #       --team-id "$APPLE_TEAM_ID" \
+      #       --wait
+      #     xcrun stapler staple "$APP_PATH"
+      #
+      #     rm -f "$RUNNER_TEMP/cert.p12" "$ZIP_PATH"
+      #     security delete-keychain "$KEYCHAIN_PATH"
+
+      - name: Package artifacts
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist-release
+          ls -la build/bin
+
+          case "${{ matrix.goos }}" in
+            windows)
+              exe=$(find build/bin -maxdepth 1 -name '*.exe' ! -name '*-installer.exe' -print -quit)
+              if [ -z "$exe" ]; then
+                echo "Expected .exe binary in build/bin"
+                exit 1
+              fi
+              cp "$exe" "dist-release/${{ matrix.artifact }}.exe"
+
+              installer=$(find build/bin -maxdepth 1 -name '*-installer.exe' -print -quit)
+              if [ -n "$installer" ]; then
+                cp "$installer" "dist-release/${{ matrix.artifact }}-installer.exe"
+              fi
+              ;;
+
+            darwin)
+              app=$(find build/bin -maxdepth 1 -name '*.app' -print -quit)
+              if [ -z "$app" ]; then
+                echo "Expected .app bundle in build/bin"
+                exit 1
+              fi
+              ditto -c -k --keepParent "$app" "dist-release/${{ matrix.artifact }}.app.zip"
+              hdiutil create \
+                -volname "local-review" \
+                -srcfolder "$app" \
+                -ov -format UDZO \
+                "dist-release/${{ matrix.artifact }}.dmg"
+              ;;
+
+            linux)
+              bin=$(find build/bin -maxdepth 1 -type f -executable -print -quit)
+              if [ -z "$bin" ]; then
+                echo "Expected Linux executable in build/bin"
+                exit 1
+              fi
+              tar -C build/bin -czf "dist-release/${{ matrix.artifact }}.tar.gz" "$(basename "$bin")"
+
+              # Also package a minimal .deb (amd64 / arm64).
+              deb_version="${VERSION#v}"
+              deb_root="$RUNNER_TEMP/deb-${{ matrix.goarch }}"
+              mkdir -p "${deb_root}/DEBIAN" "${deb_root}/usr/local/bin"
+              install -m 0755 "$bin" "${deb_root}/usr/local/bin/${APP_NAME}"
+              cat > "${deb_root}/DEBIAN/control" <<EOF
+          Package: ${APP_NAME}
+          Version: ${deb_version}
+          Section: devel
+          Priority: optional
+          Architecture: ${{ matrix.goarch }}
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0
+          Maintainer: local-review contributors
+          Description: Local code review desktop application (Wails)
+          EOF
+              dpkg-deb --build "$deb_root" "dist-release/${{ matrix.artifact }}.deb"
+              ;;
+          esac
+
+          ls -lh dist-release
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist-release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # Release notes are the commit titles since the previous release tag (matching release.yml).
+      - name: Build changelog
+        shell: bash
+        run: |
+          prev_tag=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -n "$prev_tag" ]; then
+            range="$prev_tag..HEAD"
+            echo "changelog since $prev_tag"
+          else
+            range=""
+            echo "no previous tag; using full history"
+          fi
+          commits=$(git log --no-merges --pretty=format:'- %s' $range \
+            -- main.go cmd internal go.mod go.sum web wails.json)
+          {
+            echo "## Desktop Release ${GITHUB_REF_NAME}"
+            echo
+            if [ -n "$commits" ]; then echo "$commits"; else echo "- No changes"; fi
+          } > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          body_path: RELEASE_NOTES.md
+          files: artifacts/*

@@ -28,6 +28,18 @@ function branchHint(b: Branch, role: string | false): string | undefined {
   return [role || "", rel].filter(Boolean).join(" · ") || undefined;
 }
 
+function commitOptionsFor(list: Commit[], selected: string, pickedEarlierLabel: string): ComboOption[] {
+  const opts: ComboOption[] = list.map((c) => ({
+    value: c.sha,
+    label: `${c.shortSha}  ${c.subject}`,
+    hint: c.relDate,
+  }));
+  if (selected && !list.some((c) => c.sha === selected)) {
+    opts.push({ value: selected, label: selected.slice(0, 7), hint: pickedEarlierLabel });
+  }
+  return opts;
+}
+
 // How many of base..head's commits the "from" picker asks for; both callers pass it explicitly.
 const COMMIT_LIMIT = 50;
 
@@ -42,6 +54,8 @@ function keepIfSameSet(prev: Set<string>, next: string[]): Set<string> {
   return new Set(next);
 }
 
+export type CompareMode = "branch" | "commit";
+
 // The review data layer: repo/branch/diff-scope selection, create + resume, the diff and SSE refetches, reviewed marks.
 export function useReview() {
   const t = useT();
@@ -53,6 +67,11 @@ export function useReview() {
   const [branchesLoaded, setBranchesLoaded] = useState(false);
   const [head, setHead] = useState("");
   const [base, setBase] = useState("");
+  const [compareMode, setCompareMode] = useState<CompareMode>("branch");
+  const [commitBranch, setCommitBranch] = useState("");
+  const [allCommits, setAllCommits] = useState<Commit[]>([]);
+  const [commitBase, setCommitBase] = useState("");
+  const [commitHead, setCommitHead] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [files, setFiles] = useState<FileDiff[]>([]);
   const [baseSha, setBaseSha] = useState("");
@@ -68,18 +87,28 @@ export function useReview() {
   // Bumped on each load; in-flight responses check it so a stale selection's response can't land.
   const reqSeq = useRef(0);
 
-  // The uncommitted axis only makes sense when head is the checked-out branch.
+  const isCommitMode = compareMode === "commit";
+  // The uncommitted axis only makes sense when head is the checked-out branch and not in exact commit mode.
   const currentBranch = branches.find((b) => b.isCurrent)?.name;
   const mainBranch = branches.find((b) => b.isMain)?.name;
-  const headIsCurrent = !!head && head === currentBranch;
+  const headIsCurrent = !isCommitMode && !!head && head === currentBranch;
   // A base resolving to head empties only the committed side (merge-base(head, head) is head); the uncommitted
   // sides still mean "just my uncommitted work", so force that axis on rather than refuse the base.
-  const baseIsHead = from === "all" && !!head && (base || mainBranch || "") === head;
-  const effectiveUncommitted = (uncommitted || baseIsHead) && headIsCurrent;
+  const baseIsHead = !isCommitMode && from === "all" && !!head && (base || mainBranch || "") === head;
+  const effectiveUncommitted = !isCommitMode && (uncommitted || baseIsHead) && headIsCurrent;
   // The side new comments and reviewed marks anchor to.
-  const side: Side = !effectiveUncommitted ? "head" : unstaged ? "worktree" : "index";
+  const side: Side = isCommitMode || !effectiveUncommitted ? "head" : unstaged ? "worktree" : "index";
 
   function diffOpts(baseRef: string): DiffOpts {
+    if (isCommitMode) {
+      return {
+        from: "all",
+        base: commitBase || undefined,
+        exact: true,
+        uncommitted: false,
+        unstaged: true,
+      };
+    }
     return {
       from,
       base: from === "all" ? baseRef || undefined : undefined,
@@ -114,6 +143,11 @@ export function useReview() {
     setComments([]);
     setReviewedFiles(new Set());
     setBase("");
+    setCompareMode("branch");
+    setCommitBranch("");
+    setAllCommits([]);
+    setCommitBase("");
+    setCommitHead("");
     setFrom("all");
     setUncommitted(false);
     setUnstaged(true);
@@ -185,6 +219,27 @@ export function useReview() {
     };
   }, [repo, head, base]);
 
+  // Load full commit history lazily when entering commit-to-commit mode (no `base` filter).
+  // Defaults commitBase to list[1] and commitHead to list[0] when >= 2 commits exist.
+  useEffect(() => {
+    if (!repo || !isCommitMode) return;
+    let cancelled = false;
+    const ref = commitBranch || head || "HEAD";
+    api
+      .commits(repo, ref, "", COMMIT_LIMIT)
+      .then((r) => {
+        if (cancelled) return;
+        const list = r.commits ?? [];
+        setAllCommits(list);
+        setCommitHead(list[0]?.sha ?? "");
+        setCommitBase(list.length >= 2 ? list[1].sha : (list[0]?.sha ?? ""));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, commitBranch, head, isCommitMode]);
+
   // The SSE effect is keyed on review.id alone, so it reads the live selection through this ref.
   const diffParams = useRef<{
     repo: string;
@@ -192,6 +247,9 @@ export function useReview() {
     head: string;
     base: string;
     from: string;
+    isCommitMode: boolean;
+    commitBase: string;
+    commitHead: string;
     opts: DiffOpts;
   }>({
     repo,
@@ -199,6 +257,9 @@ export function useReview() {
     head: "",
     base: "",
     from: "all",
+    isCommitMode: false,
+    commitBase: "",
+    commitHead: "",
     opts: { from: "all", uncommitted: false, unstaged: true },
   });
   useEffect(() => {
@@ -208,6 +269,9 @@ export function useReview() {
       head,
       base,
       from,
+      isCommitMode,
+      commitBase,
+      commitHead,
       opts: diffOpts(review?.baseRef ?? ""),
     };
   });
@@ -251,10 +315,11 @@ export function useReview() {
       // conditional inside a try, and a bailed-out useReview hands unmemoized callbacks to DiffView.
       const revP = api.getReview(id);
       // The committed side is two resolved refs, so a worktree-only `diff` ping cannot move it.
-      const diffMoved = withRefs || (withDiff && p.opts.uncommitted);
+      const diffMoved = withRefs || (withDiff && !p.isCommitMode && p.opts.uncommitted);
+      const diffHeadRef = p.isCommitMode ? p.commitHead : p.headRef;
       const diffP =
-        diffMoved && p.repo && p.headRef
-          ? api.diff(p.repo, p.headRef, p.opts).catch(() => null)
+        diffMoved && p.repo && diffHeadRef && (!p.isCommitMode || p.commitBase)
+          ? api.diff(p.repo, diffHeadRef, p.opts).catch(() => null)
           : Promise.resolve(null);
       const branchesP = withRefs && p.repo ? api.branches(p.repo).catch(() => null) : Promise.resolve(null);
       const commitsP =
@@ -329,10 +394,37 @@ export function useReview() {
     };
   }, [review?.id]);
 
+  // Fetch exact commit-to-commit diff whenever commitBase/commitHead change in commit mode.
+  useEffect(() => {
+    if (!repo || !isCommitMode || !commitBase || !commitHead) return;
+    const seq = ++reqSeq.current;
+    setLoading(true);
+    setError(null);
+    api
+      .diff(repo, commitHead, {
+        from: "all",
+        base: commitBase,
+        exact: true,
+        uncommitted: false,
+        unstaged: true,
+      })
+      .then((d) => {
+        if (reqSeq.current !== seq) return;
+        setFiles((prev) => mergeFiles(prev, d.files ?? []));
+        setBaseSha(d.base ?? commitBase);
+      })
+      .catch((e) => {
+        if (reqSeq.current === seq) setError((e as Error).message);
+      })
+      .finally(() => {
+        if (reqSeq.current === seq) setLoading(false);
+      });
+  }, [repo, isCommitMode, commitBase, commitHead]);
+
   // Refetch the diff on an axis change. Bail while the review is stale relative to the head picker (a head change
   // resets `from` first): startReview owns that fetch, and running here would bump reqSeq out from under it.
   useEffect(() => {
-    if (!review || review.headRef !== head) return;
+    if (!review || isCommitMode || review.headRef !== head) return;
     const seq = ++reqSeq.current;
     setLoading(true);
     api
@@ -349,7 +441,7 @@ export function useReview() {
         if (reqSeq.current === seq) setLoading(false);
       });
     // Deliberately keyed on the view axes only — repo/head/review changes go through startReview.
-  }, [from, uncommitted, unstaged]);
+  }, [from, uncommitted, unstaged, compareMode]);
 
   // `from` resets in the same update as head, so the auto-started startReview reads the fresh value.
   function changeHead(name: string) {
@@ -388,6 +480,32 @@ export function useReview() {
   }
 
   async function startReview() {
+    if (isCommitMode) {
+      if (!repo || !commitBase || !commitHead) return;
+      const seq = ++reqSeq.current;
+      setLoading(true);
+      setError(null);
+      let diff: DiffResponse | null = null;
+      let failure: Error | null = null;
+      try {
+        diff = await api.diff(repo, commitHead, {
+          from: "all",
+          base: commitBase,
+          exact: true,
+          uncommitted: false,
+          unstaged: true,
+        });
+      } catch (e) {
+        failure = e as Error;
+      }
+      if (diff && reqSeq.current === seq) {
+        setFiles((prev) => mergeFiles(prev, diff.files ?? []));
+        setBaseSha(diff.base ?? commitBase);
+      }
+      if (failure && reqSeq.current === seq) setError(failure.message);
+      if (reqSeq.current === seq) setLoading(false);
+      return;
+    }
     if (!repo || !head) return;
     const seq = ++reqSeq.current;
     setLoading(true);
@@ -485,7 +603,7 @@ export function useReview() {
     return true;
   }
 
-  const shortSha = review?.headSha.slice(0, 7);
+  const shortSha = isCommitMode && commitHead ? commitHead.slice(0, 7) : review?.headSha.slice(0, 7);
   const repoOptions = useMemo<ComboOption[]>(
     () => repos.map((r) => ({ value: r.name, label: r.name, hint: relativeDay(r.lastActivity) })),
     [repos, t]
@@ -552,6 +670,15 @@ export function useReview() {
     return opts;
   }, [commits, from, t]);
 
+  const commitBaseOptions = useMemo<ComboOption[]>(
+    () => commitOptionsFor(allCommits, commitBase, t("review.pickedEarlier")),
+    [allCommits, commitBase, t]
+  );
+  const commitHeadOptions = useMemo<ComboOption[]>(
+    () => commitOptionsFor(allCommits, commitHead, t("review.pickedEarlier")),
+    [allCommits, commitHead, t]
+  );
+
   return {
     repos,
     reposLoaded,
@@ -563,6 +690,19 @@ export function useReview() {
     changeHead,
     base,
     setBase,
+    compareMode,
+    setCompareMode: (next: CompareMode) => {
+      if (next === "commit" && !commitBranch && head) setCommitBranch(head);
+      setCompareMode(next);
+    },
+    commitBranch: commitBranch || head,
+    setCommitBranch,
+    commitBase,
+    setCommitBase,
+    commitHead,
+    setCommitHead,
+    commitBaseOptions,
+    commitHeadOptions,
     review,
     files,
     baseSha,

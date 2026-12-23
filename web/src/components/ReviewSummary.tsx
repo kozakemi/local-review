@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCollabMode } from "../collabMode";
 import { type DraftRef, draftKey, getDraft } from "../drafts";
 import { useT } from "../i18n";
 import { CommentComposer } from "./CommentComposer";
@@ -16,6 +17,7 @@ const draft: DraftRef = { key: draftKey.summary(), target: { kind: "summary" } }
 // The review's overall note: what the export leads with.
 export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
   const t = useT();
+  const collabMode = useCollabMode();
   const [editing, setEditing] = useState(() => !!getDraft(draft.key));
 
   const collapse = (
@@ -45,7 +47,7 @@ export function ReviewSummary({ summary, onSave, onCollapse }: Props) {
           initialBody={summary}
           draft={draft}
           submitLabel={t("common.save")}
-          placeholder={t("summary.placeholder")}
+          placeholder={t(collabMode === "team" ? "summary.placeholderTeam" : "summary.placeholder")}
           onCancel={() => setEditing(false)}
           onSubmit={async (body) => {
             const saved = await onSave(body);

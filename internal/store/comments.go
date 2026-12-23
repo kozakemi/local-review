@@ -1,6 +1,8 @@
 package store
 
 import (
+	"database/sql"
+	"fmt"
 	"time"
 )
 
@@ -24,6 +26,7 @@ const (
 
 type Comment struct {
 	ID        int64       `json:"id"`
+	UID       string      `json:"uid,omitempty"`
 	ReviewID  int64       `json:"reviewId"`
 	FilePath  string      `json:"filePath"`
 	StartLine int         `json:"startLine"`
@@ -48,13 +51,13 @@ type Comment struct {
 }
 
 // The SELECT order here and the Scan order in scanComment must move together.
-const commentCols = `id, review_id, file_path, start_line, end_line, snippet, type, body, created_at, updated_at, resolved, author, commit_sha, worktree, indexed`
+const commentCols = `id, uid, review_id, file_path, start_line, end_line, snippet, type, body, created_at, updated_at, resolved, author, commit_sha, worktree, indexed`
 
 func scanComment(sc rowScanner) (Comment, error) {
 	var c Comment
 	var created, updated string
 	var worktree, indexed bool
-	if err := sc.Scan(&c.ID, &c.ReviewID, &c.FilePath, &c.StartLine, &c.EndLine,
+	if err := sc.Scan(&c.ID, &c.UID, &c.ReviewID, &c.FilePath, &c.StartLine, &c.EndLine,
 		&c.Snippet, &c.Type, &c.Body, &created, &updated, &c.Resolved, &c.Author, &c.CommitSHA, &worktree, &indexed); err != nil {
 		return Comment{}, err
 	}
@@ -85,11 +88,15 @@ func (s *Store) listComments(reviewID int64) ([]Comment, error) {
 
 func (s *Store) AddComment(c Comment) (*Comment, error) {
 	now := nowStr()
+	uid := c.UID
+	if uid == "" {
+		uid = NewUID()
+	}
 	worktree, indexed := c.Side.flags()
 	res, err := s.db.Exec(
-		`INSERT INTO comments (review_id, file_path, start_line, end_line, snippet, type, body, author, commit_sha, worktree, indexed, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.ReviewID, c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.CommitSHA, worktree, indexed, now, now)
+		`INSERT INTO comments (uid, review_id, file_path, start_line, end_line, snippet, type, body, author, resolved, commit_sha, worktree, indexed, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		uid, c.ReviewID, c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.Resolved, c.CommitSHA, worktree, indexed, now, now)
 	if err != nil {
 		return nil, err
 	}
@@ -141,6 +148,90 @@ func (s *Store) GetComment(id int64) (*Comment, error) {
 	}
 	c.Replies = replies
 	return &c, nil
+}
+
+func (s *Store) GetCommentByUID(uid string) (*Comment, error) {
+	if uid == "" {
+		return nil, sql.ErrNoRows
+	}
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM comments WHERE uid=?`, uid).Scan(&id); err != nil {
+		return nil, err
+	}
+	return s.GetComment(id)
+}
+
+// EnsureCommentUID returns the comment's uid, assigning and persisting a new UUID v4 if empty.
+func (s *Store) EnsureCommentUID(id int64) (string, error) {
+	var uid string
+	if err := s.db.QueryRow(`SELECT uid FROM comments WHERE id=?`, id).Scan(&uid); err != nil {
+		return "", err
+	}
+	if uid != "" {
+		return uid, nil
+	}
+	uid = NewUID()
+	if _, err := s.db.Exec(`UPDATE comments SET uid=? WHERE id=?`, uid, id); err != nil {
+		return "", err
+	}
+	return uid, nil
+}
+
+// UpsertCommentByUID imports, updates, or soft-deletes a comment keyed by uid.
+// It returns (comment, changed, err); when deleted is true the returned comment is nil.
+func (s *Store) UpsertCommentByUID(c Comment, deleted bool) (*Comment, bool, error) {
+	if c.UID == "" {
+		return nil, false, fmt.Errorf("upsert comment: empty uid")
+	}
+	existing, err := s.GetCommentByUID(c.UID)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, false, err
+	}
+	if deleted {
+		if err == sql.ErrNoRows {
+			return nil, false, nil
+		}
+		if _, err := s.db.Exec(`DELETE FROM comments WHERE id=?`, existing.ID); err != nil {
+			return nil, false, err
+		}
+		return nil, true, nil
+	}
+
+	worktree, indexed := c.Side.flags()
+	created := formatTime(c.CreatedAt)
+	updated := formatTime(c.UpdatedAt)
+	if err == sql.ErrNoRows {
+		res, err := s.db.Exec(
+			`INSERT INTO comments (uid, review_id, file_path, start_line, end_line, snippet, type, body, author, resolved, commit_sha, worktree, indexed, created_at, updated_at)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			c.UID, c.ReviewID, c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.Resolved, c.CommitSHA, worktree, indexed, created, updated)
+		if err != nil {
+			return nil, false, err
+		}
+		id, _ := res.LastInsertId()
+		createdComment, err := s.GetComment(id)
+		return createdComment, true, err
+	}
+
+	incomingUpd, _ := time.Parse(timeFmt, updated)
+	if incomingUpd.After(existing.UpdatedAt) {
+		if _, err := s.db.Exec(
+			`UPDATE comments SET file_path=?, start_line=?, end_line=?, snippet=?, type=?, body=?, author=?, resolved=?, commit_sha=?, worktree=?, indexed=?, updated_at=? WHERE id=?`,
+			c.FilePath, c.StartLine, c.EndLine, c.Snippet, c.Type, c.Body, c.Author, c.Resolved, c.CommitSHA, worktree, indexed, updated, existing.ID); err != nil {
+			return nil, false, err
+		}
+		out, err := s.GetComment(existing.ID)
+		return out, true, err
+	}
+	// SetCommentResolved leaves updated_at unchanged, so reconcile resolved when timestamps match.
+	if incomingUpd.Equal(existing.UpdatedAt) && existing.Resolved != c.Resolved {
+		if _, err := s.db.Exec(`UPDATE comments SET resolved=? WHERE id=?`, c.Resolved, existing.ID); err != nil {
+			return nil, false, err
+		}
+		out, err := s.GetComment(existing.ID)
+		return out, true, err
+	}
+	return existing, false, nil
 }
 
 func (s *Store) reviewIDForComment(commentID int64) (int64, error) {

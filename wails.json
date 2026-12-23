@@ -1,0 +1,22 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "local-review",
+  "outputfilename": "local-review-desktop",
+  "frontend:dir": "web",
+  "frontend:install": "bun install",
+  "frontend:build": "bun run build",
+  "frontend:dev:watcher": "bun run dev",
+  "frontend:dev:serverUrl": "auto",
+  "wailsjsdir": "web/src",
+  "author": {
+    "name": "local-review",
+    "email": ""
+  },
+  "info": {
+    "companyName": "local-review",
+    "productName": "Local Review",
+    "productVersion": "0.1.0",
+    "copyright": "MIT License",
+    "comments": "Local git review UI and API desktop app"
+  }
+}

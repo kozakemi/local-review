@@ -17,6 +17,7 @@ export const LS = {
   fonts: "lr.fonts",
   fontsByRepo: "lr.fontsByRepo",
   diffLayout: "lr.diffLayout",
+  collabMode: "lr.collabMode",
   langMap: "lr.langMap",
   langMapByRepo: "lr.langMapByRepo",
   locale: "lr.locale",

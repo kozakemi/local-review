@@ -2,11 +2,13 @@ package store
 
 import (
 	"database/sql"
+	"fmt"
 	"time"
 )
 
 type Reply struct {
 	ID        int64     `json:"id"`
+	UID       string    `json:"uid,omitempty"`
 	CommentID int64     `json:"commentId"`
 	Body      string    `json:"body"`
 	Author    string    `json:"author"`
@@ -15,12 +17,12 @@ type Reply struct {
 }
 
 // The SELECT order here and the Scan order in scanReply must move together.
-const replyCols = `id, comment_id, body, created_at, updated_at, author`
+const replyCols = `id, uid, comment_id, body, created_at, updated_at, author`
 
 func scanReply(sc rowScanner) (Reply, error) {
 	var rep Reply
 	var created, updated string
-	if err := sc.Scan(&rep.ID, &rep.CommentID, &rep.Body, &created, &updated, &rep.Author); err != nil {
+	if err := sc.Scan(&rep.ID, &rep.UID, &rep.CommentID, &rep.Body, &created, &updated, &rep.Author); err != nil {
 		return Reply{}, err
 	}
 	rep.CreatedAt, _ = time.Parse(timeFmt, created)
@@ -43,7 +45,7 @@ func scanReplies(rows *sql.Rows) ([]Reply, error) {
 
 func (s *Store) listReplies(reviewID int64) ([]Reply, error) {
 	rows, err := s.db.Query(
-		`SELECT r.id, r.comment_id, r.body, r.created_at, r.updated_at, r.author
+		`SELECT r.id, r.uid, r.comment_id, r.body, r.created_at, r.updated_at, r.author
 		 FROM replies r JOIN comments c ON c.id = r.comment_id
 		 WHERE c.review_id=? ORDER BY r.comment_id, r.created_at, r.id`, reviewID)
 	if err != nil {
@@ -61,6 +63,10 @@ func (s *Store) getReplies(commentID int64) ([]Reply, error) {
 	return scanReplies(rows)
 }
 
+func (s *Store) GetReply(id int64) (*Reply, error) {
+	return s.getReply(id)
+}
+
 func (s *Store) getReply(id int64) (*Reply, error) {
 	rep, err := scanReply(s.db.QueryRow(`SELECT `+replyCols+` FROM replies WHERE id=?`, id))
 	if err != nil {
@@ -75,9 +81,10 @@ func (s *Store) AddReply(commentID int64, body, author string) (*Reply, int64, e
 		return nil, 0, err
 	}
 	now := nowStr()
+	uid := NewUID()
 	res, err := s.db.Exec(
-		`INSERT INTO replies (comment_id, body, author, created_at, updated_at) VALUES (?,?,?,?,?)`,
-		commentID, body, author, now, now)
+		`INSERT INTO replies (uid, comment_id, body, author, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+		uid, commentID, body, author, now, now)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -97,6 +104,80 @@ func (s *Store) UpdateReply(id int64, body string) (*Reply, int64, error) {
 	}
 	reviewID, err := s.reviewIDForComment(rep.CommentID)
 	return rep, reviewID, err
+}
+
+func (s *Store) GetReplyByUID(uid string) (*Reply, error) {
+	if uid == "" {
+		return nil, sql.ErrNoRows
+	}
+	rep, err := scanReply(s.db.QueryRow(`SELECT `+replyCols+` FROM replies WHERE uid=?`, uid))
+	if err != nil {
+		return nil, err
+	}
+	return &rep, nil
+}
+
+// EnsureReplyUID returns the reply's uid, assigning and persisting a new UUID v4 if empty.
+func (s *Store) EnsureReplyUID(id int64) (string, error) {
+	var uid string
+	if err := s.db.QueryRow(`SELECT uid FROM replies WHERE id=?`, id).Scan(&uid); err != nil {
+		return "", err
+	}
+	if uid != "" {
+		return uid, nil
+	}
+	uid = NewUID()
+	if _, err := s.db.Exec(`UPDATE replies SET uid=? WHERE id=?`, uid, id); err != nil {
+		return "", err
+	}
+	return uid, nil
+}
+
+// UpsertReplyByUID imports, updates, or soft-deletes a reply keyed by uid.
+// It returns (reply, changed, err); when deleted is true the returned reply is nil.
+func (s *Store) UpsertReplyByUID(rep Reply, deleted bool) (*Reply, bool, error) {
+	if rep.UID == "" {
+		return nil, false, fmt.Errorf("upsert reply: empty uid")
+	}
+	existing, err := s.GetReplyByUID(rep.UID)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, false, err
+	}
+	if deleted {
+		if err == sql.ErrNoRows {
+			return nil, false, nil
+		}
+		if _, err := s.db.Exec(`DELETE FROM replies WHERE id=?`, existing.ID); err != nil {
+			return nil, false, err
+		}
+		return nil, true, nil
+	}
+
+	created := formatTime(rep.CreatedAt)
+	updated := formatTime(rep.UpdatedAt)
+	if err == sql.ErrNoRows {
+		res, err := s.db.Exec(
+			`INSERT INTO replies (uid, comment_id, body, author, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+			rep.UID, rep.CommentID, rep.Body, rep.Author, created, updated)
+		if err != nil {
+			return nil, false, err
+		}
+		id, _ := res.LastInsertId()
+		out, err := s.getReply(id)
+		return out, true, err
+	}
+
+	incomingUpd, _ := time.Parse(timeFmt, updated)
+	if incomingUpd.After(existing.UpdatedAt) {
+		if _, err := s.db.Exec(
+			`UPDATE replies SET body=?, author=?, updated_at=? WHERE id=?`,
+			rep.Body, rep.Author, updated, existing.ID); err != nil {
+			return nil, false, err
+		}
+		out, err := s.getReply(existing.ID)
+		return out, true, err
+	}
+	return existing, false, nil
 }
 
 func (s *Store) DeleteReply(id int64) (int64, error) {

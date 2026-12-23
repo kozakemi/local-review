@@ -53,7 +53,15 @@ type FileDiff struct {
 const (
 	untrackedMaxBytes = 1 << 20
 	binarySniffBytes  = 8000
+	reviewDataDir     = ".local-review"
 )
+
+func isReviewDataPath(p string) bool {
+	p = strings.TrimPrefix(strings.ReplaceAll(p, "\\", "/"), "./")
+	return p == reviewDataDir || strings.HasPrefix(p, reviewDataDir+"/")
+}
+
+var excludeReviewDataPathspec = []string{"--", ".", ":(exclude)" + reviewDataDir}
 
 // diffArgs pins the output shape the parser relies on: verbatim non-ASCII paths and the
 // a/ b/ prefixes, regardless of the user's diff.*prefix config.
@@ -64,7 +72,8 @@ func diffArgs(rest ...string) []string {
 }
 
 func (r *Repo) Diff(base, head string) ([]FileDiff, error) {
-	out, err := r.run(diffArgs(base, head)...)
+	args := append([]string{base, head}, excludeReviewDataPathspec...)
+	out, err := r.run(diffArgs(args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +91,8 @@ func (r *Repo) DiffFile(from, to, path string) ([]FileDiff, error) {
 
 // DiffWorktree diffs base against the working tree, untracked files included as added.
 func (r *Repo) DiffWorktree(base string) ([]FileDiff, error) {
-	out, err := r.run(diffArgs(base)...)
+	args := append([]string{base}, excludeReviewDataPathspec...)
+	out, err := r.run(diffArgs(args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +105,8 @@ func (r *Repo) DiffWorktree(base string) ([]FileDiff, error) {
 
 // DiffStaged diffs from against the index (`git diff --cached`); untracked files are never staged, so none appear.
 func (r *Repo) DiffStaged(from string) ([]FileDiff, error) {
-	out, err := r.run(diffArgs("--cached", from)...)
+	args := append([]string{"--cached", from}, excludeReviewDataPathspec...)
+	out, err := r.run(diffArgs(args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +134,7 @@ func (r *Repo) untrackedFiles() ([]string, error) {
 	}
 	var paths []string
 	for _, p := range strings.Split(out, "\x00") {
-		if p != "" {
+		if p != "" && !isReviewDataPath(p) {
 			paths = append(paths, p)
 		}
 	}

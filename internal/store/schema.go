@@ -9,6 +9,7 @@ func (s *Store) migrate() error {
 	_, err := s.db.Exec(`
 CREATE TABLE IF NOT EXISTS reviews (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid        TEXT NOT NULL DEFAULT '',
   repo_path  TEXT NOT NULL,
   base_ref   TEXT NOT NULL,
   head_ref   TEXT NOT NULL,
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 CREATE TABLE IF NOT EXISTS comments (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid        TEXT NOT NULL DEFAULT '',
   review_id  INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
   file_path  TEXT NOT NULL,
   start_line INTEGER NOT NULL,
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS comments (
 CREATE INDEX IF NOT EXISTS idx_comments_review ON comments(review_id);
 CREATE TABLE IF NOT EXISTS replies (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid        TEXT NOT NULL DEFAULT '',
   comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
   body       TEXT NOT NULL DEFAULT '',
   author     TEXT NOT NULL DEFAULT 'reviewer',
@@ -53,6 +56,10 @@ CREATE TABLE IF NOT EXISTS reviewed_files (
   worktree     INTEGER NOT NULL DEFAULT 0,
   indexed      INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (review_id, file_path)
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 `)
 	if err != nil {
@@ -70,13 +77,21 @@ CREATE TABLE IF NOT EXISTS reviewed_files (
 		{"reviewed_files", "worktree", "worktree INTEGER NOT NULL DEFAULT 0"},
 		{"reviewed_files", "indexed", "indexed INTEGER NOT NULL DEFAULT 0"},
 		{"replies", "author", "author TEXT NOT NULL DEFAULT 'reviewer'"},
+		{"reviews", "uid", "uid TEXT NOT NULL DEFAULT ''"},
+		{"comments", "uid", "uid TEXT NOT NULL DEFAULT ''"},
+		{"replies", "uid", "uid TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range added {
 		if err := s.ensureColumn(c.table, c.column, c.ddl); err != nil {
 			return fmt.Errorf("add %s.%s: %w", c.table, c.column, err)
 		}
 	}
-	return nil
+	_, err = s.db.Exec(`
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_uid ON reviews(uid) WHERE uid <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_comments_uid ON comments(uid) WHERE uid <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_replies_uid ON replies(uid) WHERE uid <> '';
+`)
+	return err
 }
 
 // SQLite lacks ADD COLUMN IF NOT EXISTS; table/column/ddl are code constants, not user input.

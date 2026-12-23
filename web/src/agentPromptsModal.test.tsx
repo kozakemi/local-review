@@ -6,7 +6,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 // two rows have different jobs: the first picks the group, the second the review
 // focus within it, and only the second decides which author the copy files under.
 import { AgentPromptsModal } from "./components/AgentPromptsModal";
-import { AGENT_PROMPTS, renderPrompt } from "./prompts";
+import { reloadLocale, setLocalePref } from "./i18n";
+import { AGENT_PROMPTS, promptTemplateFor, renderPrompt } from "./prompts";
 import type { PromptKind } from "./prompts";
 import { LS } from "./storage";
 
@@ -40,7 +41,10 @@ function stored() {
   return JSON.parse(localStorage.getItem(LS.agentPromptsByRepo) ?? "{}");
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  reloadLocale();
+});
 
 test("an unedited prompt has nothing to save and nothing to reset", () => {
   open();
@@ -179,4 +183,19 @@ test("copy renders the draft under the selected focus's author", async () => {
   expect(copied).toBe(
     renderPrompt("review {{reviewId}} as {{author}}", { ...vars, author: SECURITY.author })
   );
+});
+
+test("uses active locale templates when unedited while preserving saved overrides", () => {
+  setLocalePref("zh-CN");
+  open("repo-zh");
+  expect(editor().value).toBe(promptTemplateFor("reply", "zh-CN"));
+  expect(editor().value).toContain("请使用中文");
+
+  // Saved per-repo override still wins over the localized built-in template.
+  localStorage.setItem(LS.agentPromptsByRepo, JSON.stringify({ "repo-override": { reply: "custom zh" } }));
+  open("repo-override");
+  expect(screen.getAllByRole("textbox").map((el) => (el as HTMLTextAreaElement).value)).toContain(
+    "custom zh"
+  );
+  setLocalePref("auto");
 });

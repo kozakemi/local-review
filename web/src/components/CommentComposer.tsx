@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useCollabMode } from "../collabMode";
 import { type DraftRef, draftDomId, dropDraft, getDraft, putDraft } from "../drafts";
 import { type MessageKey, useT } from "../i18n";
 import { COMMENT_TYPES, type CommentType } from "../types";
@@ -100,8 +101,10 @@ export function CommentComposer({
   draft,
 }: Props) {
   const t = useT();
+  const collabMode = useCollabMode();
   const effectiveSubmitLabel = submitLabel ?? t("comment.addComment");
-  const effectivePlaceholder = placeholder ?? t("comment.placeholder");
+  const effectivePlaceholder =
+    placeholder ?? t(collabMode === "team" ? "comment.placeholderTeam" : "comment.placeholder");
   const [body, setBody] = useState(() => (draft && getDraft(draft.key)?.body) ?? initialBody);
   const [type, setType] = useState<CommentType>(
     () => (draft && getDraft(draft.key)?.type) ?? initialType

@@ -26,7 +26,7 @@ func New(root string, st *store.Store) *Server {
 		Store: st,
 		repos: workspace.New(root),
 		hub:   h,
-		watch: newWatchRegistry(h),
+		watch: newWatchRegistry(h, st),
 		diffs: review.NewDiffCache(),
 	}
 }
@@ -61,6 +61,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/commits", handle(s.handleCommits))
 	mux.HandleFunc("GET /api/file", handle(s.handleFile))
 	mux.HandleFunc("GET /api/blob", handle(s.handleBlob))
+
+	mux.HandleFunc("GET /api/settings/collab-mode", handle(s.handleGetCollabMode))
+	mux.HandleFunc("POST /api/settings/collab-mode", handle(s.handleSetCollabMode))
 
 	mux.HandleFunc("POST /api/reviews", handle(s.handleCreateReview))
 	mux.HandleFunc("GET /api/reviews/{id}", handle(s.handleGetReview))
