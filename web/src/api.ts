@@ -180,4 +180,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ mode }),
     }),
+
+  openInEditor: (repo: string, path: string, line: number, editor: string) =>
+    req<{ ok: boolean; editor: string; path: string; line: number }>("/api/open-in-editor", {
+      method: "POST",
+      body: JSON.stringify({ repo, path, line, editor }),
+    }),
+
+  getEditorPaths: () =>
+    req<{ paths: Record<string, string>; enabled: string[] }>("/api/settings/editors"),
+
+  setEditorPaths: (paths: Record<string, string>, enabled?: string[]) =>
+    req<{ paths: Record<string, string>; enabled: string[] }>("/api/settings/editors", {
+      method: "POST",
+      body: JSON.stringify(enabled === undefined ? { paths } : { paths, enabled }),
+    }),
 };

@@ -239,6 +239,30 @@ func (a *App) SelectDirectory() (string, error) {
 	return abs, nil
 }
 
+// SelectExecutable opens a native file picker dialog for choosing an external editor executable.
+func (a *App) SelectExecutable(title string) (string, error) {
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx == nil {
+		return "", fmt.Errorf("application context not initialized")
+	}
+	if strings.TrimSpace(title) == "" {
+		title = "Select Editor Executable"
+	}
+	chosen, err := runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
+		Title: title,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Executables (*.exe;*.cmd;*.bat)", Pattern: "*.exe;*.cmd;*.bat"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	return chosen, nil
+}
+
 // GetServerURL returns the running local HTTP server URL (e.g. "http://127.0.0.1:7777").
 func (a *App) GetServerURL() string {
 	a.mu.RLock()

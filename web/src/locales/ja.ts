@@ -1,4 +1,4 @@
-import type { MessageKey } from "./en";
+﻿import type { MessageKey } from "./en";
 
 export const ja: Record<MessageKey, string> = {
   // Common reusable labels & actions
@@ -58,6 +58,8 @@ export const ja: Record<MessageKey, string> = {
 
   // TopBar & review picker options (TopBar.tsx, useReview.ts)
   "topBar.repository": "リポジトリ",
+  "topBar.openFolder": "フォルダを変更",
+  "topBar.openFolderTitle": "Git リポジトリまたはリポジトリを含むフォルダを選択",
   "topBar.noneFound": "（見つかりません）",
   "topBar.headBranch": "head ブランチ",
   "topBar.baseBranch": "base ブランチ",
@@ -71,6 +73,14 @@ export const ja: Record<MessageKey, string> = {
   "topBar.baseCommit": "ベースコミット",
   "topBar.headCommit": "対象コミット",
   "topBar.commitBranch": "コミット対象ブランチ",
+  "topBar.commitBranchLabel": "ブランチ",
+  "topBar.commitBranchTitle": "右側の2つのコミット一覧を取得する元ブランチ",
+  "topBar.commitBeforeLabel": "変更前",
+  "topBar.commitBeforeTitle": "比較元スナップショット（git diff 変更前 変更後。このコミット自体の変更は含みません）",
+  "topBar.commitAfterLabel": "変更後",
+  "topBar.commitAfterTitle": "比較先スナップショット（変更前から変更後への正味の差分を表示）",
+  "topBar.branchVsLabel": "比較元",
+  "topBar.branchVsTitle": "比較するベースブランチ（デフォルトは merge-base からの差分）",
   "topBar.collabMode": "コラボモード",
   "topBar.collabAgent": "Agent",
   "topBar.collabAgentTitle": "コーディングエージェントと連携（プロンプトと返信手順を表示）",
@@ -155,6 +165,9 @@ export const ja: Record<MessageKey, string> = {
   "explorer.searchAriaLabel": "ファイルを検索",
   "explorer.searchPlaceholder": "ファイルを検索… ( / )",
   "explorer.noFilesMatch": "「{query}」に一致するファイルはありません。",
+  "explorer.otherWorkspaceFiles": "ワークスペース内のその他 ({n})",
+  "explorer.workspaceLoading": "ワークスペースを検索中…",
+  "explorer.moreMatches": "先頭 {n} / {total} 件を表示",
   "explorer.folderAriaLabel": "{name} フォルダ、{total} 件中 {reviewed} 件レビュー済み",
   "explorer.markFolderReviewed": "このフォルダ内のすべてのファイルをレビュー済みにする",
   "explorer.markFolderReviewedAria": "{name} フォルダをレビュー済みにする",
@@ -392,6 +405,14 @@ export const ja: Record<MessageKey, string> = {
   "settings.mapFilesToLanguages": "ファイルと言語をマッピング…",
   "settings.languagesNoteEmpty":
     "拡張子やファイル名ごとに、このリポジトリまたはすべてのリポジトリで使用する構文ハイライトの文法を指定します。",
+  "editor.openAtLine": "{line} 行目",
+  "editor.openIn": "{editor} で開く",
+  "editor.noneEnabled": "有効なエディタがありません。設定で選択してください。",
+  "settings.editorsHeading": "外部エディタ",
+  "settings.editorsNote":
+    "右クリックメニューに表示するエディタを選択できます。実行ファイルパスは任意です（空欄時は既定のプロトコルまたは PATH）。",
+  "settings.editorsSaved": "保存しました",
+  "settings.browse": "参照…",
   "settings.languagesNoteCounts": "このリポジトリに {repoCount} 件、全リポジトリ共通に {globalCount} 件。",
   "settings.shortcutsHeading": "キーボードショートカット",
   "settings.shortcutNextPrevFile": "次／前のファイル",

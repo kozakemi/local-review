@@ -7,6 +7,8 @@ export const LS = {
   leftOpen: "lr.leftOpen",
   rightOpen: "lr.rightOpen",
   baseByRepo: "lr.baseByRepo",
+  headByRepo: "lr.headByRepo",
+  compareByRepo: "lr.compareByRepo",
   diffViewByRepo: "lr.diffViewByRepo",
   repo: "lr.repo",
   exportInstructions: "lr.exportInstructions",
@@ -86,6 +88,46 @@ export function writeBasePref(repo: string, base: string): void {
   const map = getJSON<Record<string, string>>(LS.baseByRepo, {});
   map[repo] = base;
   setJSON(LS.baseByRepo, map);
+}
+
+// Per-repo remembered head branch, under lr.headByRepo.
+export function readHeadPref(repo: string): string {
+  const v = getJSON<Record<string, string>>(LS.headByRepo, {})[repo];
+  return typeof v === "string" ? v : "";
+}
+
+export function writeHeadPref(repo: string, head: string): void {
+  if (!repo) return;
+  const map = getJSON<Record<string, string>>(LS.headByRepo, {});
+  map[repo] = head;
+  setJSON(LS.headByRepo, map);
+}
+
+// Per-repo compare mode and commit-mode selections, under lr.compareByRepo.
+export interface ComparePref {
+  mode: "branch" | "commit";
+  commitBranch: string;
+  commitBase: string;
+  commitHead: string;
+}
+
+export function readComparePref(repo: string): ComparePref {
+  const o = (getJSON<Record<string, Partial<ComparePref>>>(LS.compareByRepo, {})[repo] ??
+    {}) as Partial<ComparePref>;
+  return {
+    mode: o.mode === "commit" ? "commit" : "branch",
+    commitBranch: typeof o.commitBranch === "string" ? o.commitBranch : "",
+    commitBase: typeof o.commitBase === "string" ? o.commitBase : "",
+    commitHead: typeof o.commitHead === "string" ? o.commitHead : "",
+  };
+}
+
+export function writeComparePref(repo: string, patch: Partial<ComparePref>): void {
+  if (!repo) return;
+  const map = getJSON<Record<string, ComparePref>>(LS.compareByRepo, {});
+  const cur = readComparePref(repo);
+  map[repo] = { ...cur, ...patch };
+  setJSON(LS.compareByRepo, map);
 }
 
 // Per-repo diff-view axes, keyed by repo alone: they describe how you look at a repo, not a branch or review.

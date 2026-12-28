@@ -1,0 +1,18 @@
+{
+  "name": "local-review",
+  "displayName": "Local Review",
+  "description": "Review Git changes and Ctrl+click symbols to find definitions.",
+  "publisher": "local-review-local",
+  "version": "0.1.0",
+  "license": "GPL-3.0",
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [{ "command": "localReview.open", "title": "Local Review: Open Review" }]
+  }
+}

@@ -61,9 +61,12 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/commits", handle(s.handleCommits))
 	mux.HandleFunc("GET /api/file", handle(s.handleFile))
 	mux.HandleFunc("GET /api/blob", handle(s.handleBlob))
+	mux.HandleFunc("POST /api/open-in-editor", handle(s.handleOpenInEditor))
 
 	mux.HandleFunc("GET /api/settings/collab-mode", handle(s.handleGetCollabMode))
 	mux.HandleFunc("POST /api/settings/collab-mode", handle(s.handleSetCollabMode))
+	mux.HandleFunc("GET /api/settings/editors", handle(s.handleGetEditorPaths))
+	mux.HandleFunc("POST /api/settings/editors", handle(s.handleSetEditorPaths))
 
 	mux.HandleFunc("POST /api/reviews", handle(s.handleCreateReview))
 	mux.HandleFunc("GET /api/reviews/{id}", handle(s.handleGetReview))

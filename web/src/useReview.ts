@@ -14,7 +14,17 @@ import type {
   Review,
   Side,
 } from "./types";
-import { LS, getString, readBasePref, readDiffViewPref, writeDiffViewPref } from "./storage";
+import {
+  LS,
+  getString,
+  readBasePref,
+  readComparePref,
+  readDiffViewPref,
+  readHeadPref,
+  writeComparePref,
+  writeDiffViewPref,
+  writeHeadPref,
+} from "./storage";
 import { relativeDay, relativeTime } from "./time";
 
 // A ping returns a fresh object graph even when nothing changed; keep the old identity so downstream memos hold.
@@ -162,18 +172,37 @@ export function useReview() {
         const current = list.find((b) => b.isCurrent);
         const firstLocal = list.find((b) => !b.isRemote);
         // Head is a local-only picker, so never default it to a remote.
-        const headName = current?.name ?? firstLocal?.name ?? "";
+        const savedHead = readHeadPref(repo);
+        const hasSavedHead = savedHead !== "" && list.some((b) => !b.isRemote && b.name === savedHead);
+        const headName = hasSavedHead ? savedHead : (current?.name ?? firstLocal?.name ?? "");
         setHead(headName);
         // Restored here, in the same update as `head`: the guard effect below clears `uncommitted` whenever head
         // isn't the checked-out branch, which it never is while branches are loading.
         const view = readDiffViewPref(repo);
-        if (view.uncommitted && current) {
+        const restoringUncommitted = view.uncommitted && !!current && headName === current.name;
+        if (restoringUncommitted) {
           setUncommitted(true);
           setUnstaged(view.unstaged);
         }
         const savedBase = readBasePref(repo);
-        if (savedBase === "" || (savedBase !== headName && list.some((b) => b.name === savedBase))) {
+        if (
+          savedBase === "" ||
+          ((savedBase !== headName || restoringUncommitted) &&
+            list.some((b) => b.name === savedBase))
+        ) {
           setBase(savedBase);
+        }
+        const savedCompare = readComparePref(repo);
+        if (savedCompare.mode === "commit") {
+          setCompareMode("commit");
+          if (
+            savedCompare.commitBranch &&
+            list.some((b) => b.name === savedCompare.commitBranch)
+          ) {
+            setCommitBranch(savedCompare.commitBranch);
+          } else {
+            setCommitBranch(headName);
+          }
         }
       })
       .catch((e) => {
@@ -231,8 +260,24 @@ export function useReview() {
         if (cancelled) return;
         const list = r.commits ?? [];
         setAllCommits(list);
-        setCommitHead(list[0]?.sha ?? "");
-        setCommitBase(list.length >= 2 ? list[1].sha : (list[0]?.sha ?? ""));
+        const savedCompare = readComparePref(repo);
+        const savedHead =
+          savedCompare.commitHead && list.some((c) => c.sha === savedCompare.commitHead)
+            ? savedCompare.commitHead
+            : "";
+        const savedBase =
+          savedCompare.commitBase && list.some((c) => c.sha === savedCompare.commitBase)
+            ? savedCompare.commitBase
+            : "";
+        const sameBranch = !savedCompare.commitBranch || savedCompare.commitBranch === ref;
+        setCommitHead(sameBranch && savedHead ? savedHead : (list[0]?.sha ?? ""));
+        setCommitBase(
+          sameBranch && savedBase
+            ? savedBase
+            : list.length >= 2
+              ? list[1].sha
+              : (list[0]?.sha ?? "")
+        );
       })
       .catch(() => {});
     return () => {
@@ -447,6 +492,7 @@ export function useReview() {
   function changeHead(name: string) {
     setHead(name);
     setFrom("all");
+    writeHeadPref(repo, name);
     // Head as its own base would compare a branch with itself; the stored pref stays — it's still the base for other heads.
     if (base === name) setBase("");
   }
@@ -694,13 +740,26 @@ export function useReview() {
     setCompareMode: (next: CompareMode) => {
       if (next === "commit" && !commitBranch && head) setCommitBranch(head);
       setCompareMode(next);
+      writeComparePref(repo, {
+        mode: next,
+        ...(next === "commit" && !commitBranch && head ? { commitBranch: head } : {}),
+      });
     },
     commitBranch: commitBranch || head,
-    setCommitBranch,
+    setCommitBranch: (next: string) => {
+      setCommitBranch(next);
+      writeComparePref(repo, { commitBranch: next, commitBase: "", commitHead: "" });
+    },
     commitBase,
-    setCommitBase,
+    setCommitBase: (next: string) => {
+      setCommitBase(next);
+      writeComparePref(repo, { commitBase: next });
+    },
     commitHead,
-    setCommitHead,
+    setCommitHead: (next: string) => {
+      setCommitHead(next);
+      writeComparePref(repo, { commitHead: next });
+    },
     commitBaseOptions,
     commitHeadOptions,
     review,

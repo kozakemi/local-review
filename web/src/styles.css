@@ -751,6 +751,51 @@ body {
 }
 
 /* Topbar */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 210px;
+  padding: 4px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.context-menu-head {
+  padding: 4px 10px 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 3px;
+}
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.context-menu-item:hover,
+.context-menu-item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline: none;
+}
+.context-menu-empty {
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -793,17 +838,24 @@ body {
   color: var(--muted);
   font-size: var(--text-sm);
   user-select: none;
+  white-space: nowrap;
+}
+.topbar-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  flex: none;
 }
 .topbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 /* No chrome at rest: bordered boxes in a row made the toolbar read as a form. */
 .crumbs {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 .crumbs .combobox-input,
 .range .combobox-input {
@@ -821,6 +873,7 @@ body {
 }
 .crumb-sep {
   color: var(--muted);
+  padding: 0 2px;
   user-select: none;
 }
 /* Aligns with the pickers beside it: the combobox's own padding, minus the caret's room. */

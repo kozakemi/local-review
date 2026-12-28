@@ -1,5 +1,8 @@
 # Compiled binary
 /local-review
+/local-review.exe
+/build/bin/
+/build/windows/installer/
 
 # SQLite database (created next to the binary at runtime)
 *.db
@@ -25,3 +28,6 @@ web/dist/*
 .DS_Store
 .idea/
 *.swp
+/vscode/bin/
+/vscode/*.vsix
+/vscode/LICENSE

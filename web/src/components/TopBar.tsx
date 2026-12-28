@@ -1,7 +1,7 @@
 import { useT, type TranslateFn } from "../i18n";
 import { Combobox, type ComboOption } from "./Combobox";
 import { DiffStatBadge } from "./DiffStatBadge";
-import { IconRefresh, IconSettings, IconTrash } from "./icons";
+import { IconFolder, IconRefresh, IconSettings, IconTrash } from "./icons";
 import { ViewToggle } from "./ViewToggle";
 import type { DiffStat } from "../diffStats";
 import type { Review, Side } from "../types";
@@ -87,6 +87,7 @@ export interface TopBarActions {
   onShowExport: () => void;
   onReset: () => void;
   onShowSettings: () => void;
+  onOpenFolder?: () => void;
 }
 
 // Review status shown on the right (only when a review is open).
@@ -191,9 +192,33 @@ export function TopBar({ selection: s, actions, status }: Props) {
         >
           local-review
         </a>
+        {actions.onOpenFolder && (
+          <button
+            className="btn btn-icon"
+            onClick={actions.onOpenFolder}
+            title={t("topBar.openFolderTitle")}
+            aria-label={t("topBar.openFolder")}
+          >
+            <IconFolder size={14} />
+          </button>
+        )}
       </div>
-      {/* The selection wraps as one cluster, so a narrow window folds it onto its own line. */}
+      {/* Three visual groups: mode | repo & branch context | diff range (with reload). */}
       <div className="topbar-center">
+        {s.onCompareModeChange && (
+          <>
+            <div className="topbar-group">
+              <ViewToggle
+                ariaLabel={t("topBar.compareMode")}
+                value={s.compareMode ?? "branch"}
+                options={modeOptions}
+                onChange={s.onCompareModeChange}
+                disabled={s.loading || !s.repo}
+              />
+            </div>
+            <span className="topbar-divider" aria-hidden="true" />
+          </>
+        )}
         <div className="crumbs">
           {s.repoOptions.length === 1 ? (
             <span className="crumb-static">{s.repo}</span>
@@ -212,33 +237,14 @@ export function TopBar({ selection: s, actions, status }: Props) {
           </span>
           {isCommitMode ? (
             <>
+              <span className="range-word" title={t("topBar.commitBranchTitle")}>
+                {t("topBar.commitBranchLabel")}
+              </span>
               <Combobox
                 ariaLabel={t("topBar.commitBranch")}
                 value={s.commitBranch ?? s.head}
                 options={s.commitBranchOptions ?? s.headOptions}
                 onChange={(v) => s.onCommitBranchChange?.(v)}
-                disabled={s.loading}
-                emptyText={t("topBar.noneFound")}
-              />
-              <span className="crumb-sep" aria-hidden="true">
-                /
-              </span>
-              <Combobox
-                ariaLabel={t("topBar.baseCommit")}
-                value={s.commitBase ?? ""}
-                options={s.commitBaseOptions ?? []}
-                onChange={(v) => s.onCommitBaseChange?.(v)}
-                disabled={s.loading}
-                emptyText={t("topBar.noneFound")}
-              />
-              <span className="crumb-sep" aria-hidden="true">
-                →
-              </span>
-              <Combobox
-                ariaLabel={t("topBar.headCommit")}
-                value={s.commitHead ?? ""}
-                options={s.commitHeadOptions ?? []}
-                onChange={(v) => s.onCommitHeadChange?.(v)}
                 disabled={s.loading}
                 emptyText={t("topBar.noneFound")}
               />
@@ -252,8 +258,8 @@ export function TopBar({ selection: s, actions, status }: Props) {
                 onChange={s.onHeadChange}
                 disabled={s.loading}
               />
-              <span className="crumb-sep" aria-hidden="true">
-                →
+              <span className="range-word" title={t("topBar.branchVsTitle")}>
+                {t("topBar.branchVsLabel")}
               </span>
               <Combobox
                 ariaLabel={t("topBar.baseBranch")}
@@ -265,20 +271,38 @@ export function TopBar({ selection: s, actions, status }: Props) {
             </>
           )}
         </div>
-        {s.onCompareModeChange && (
-          <div className="topbar-group">
-            <ViewToggle
-              ariaLabel={t("topBar.compareMode")}
-              value={s.compareMode ?? "branch"}
-              options={modeOptions}
-              onChange={s.onCompareModeChange}
-              disabled={s.loading || !s.repo}
-            />
-          </div>
-        )}
-        {/* The range as a phrase, "from … to …": neither knob names a ref, so it sits apart from the crumbs. */}
+        <span className="topbar-divider" aria-hidden="true" />
+        {/* The range as a phrase: "before … → after …" for commits, "from … to …" for branches. */}
         <div className="topbar-group range">
-          {!isCommitMode && (
+          {isCommitMode ? (
+            <>
+              <span className="range-word" title={t("topBar.commitBeforeTitle")}>
+                {t("topBar.commitBeforeLabel")}
+              </span>
+              <Combobox
+                ariaLabel={t("topBar.baseCommit")}
+                value={s.commitBase ?? ""}
+                options={s.commitBaseOptions ?? []}
+                onChange={(v) => s.onCommitBaseChange?.(v)}
+                disabled={s.loading}
+                emptyText={t("topBar.noneFound")}
+              />
+              <span className="crumb-sep" aria-hidden="true">
+                →
+              </span>
+              <span className="range-word" title={t("topBar.commitAfterTitle")}>
+                {t("topBar.commitAfterLabel")}
+              </span>
+              <Combobox
+                ariaLabel={t("topBar.headCommit")}
+                value={s.commitHead ?? ""}
+                options={s.commitHeadOptions ?? []}
+                onChange={(v) => s.onCommitHeadChange?.(v)}
+                disabled={s.loading}
+                emptyText={t("topBar.noneFound")}
+              />
+            </>
+          ) : (
             <>
               <span className="range-word" title={t("topBar.fromTitle")}>
                 {t("topBar.from")}

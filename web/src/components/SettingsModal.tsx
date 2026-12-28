@@ -1,5 +1,13 @@
+import { useEffect, useState } from "react";
 import { setCollabMode, useCollabMode } from "../collabMode";
+import { canSelectExecutable, selectExecutable } from "../desktop";
 import { setDefaultLayout, useDefaultLayout } from "../diffLayout";
+import {
+  EDITORS,
+  ensureEditorSettingsLoaded,
+  saveEditorSettings,
+  useEditorSettings,
+} from "../editors";
 import {
   LOCALES,
   LOCALE_NAMES,
@@ -32,6 +40,28 @@ export function SettingsModal({
   const langs = useLangMap();
   const repoMappings = Object.keys(langs.own).length;
   const globalMappings = Object.keys(langs.inherited).length;
+  const editorSettings = useEditorSettings();
+  const [editorPaths, setEditorPaths] = useState<Record<string, string>>(editorSettings.paths);
+  const [editorsSaved, setEditorsSaved] = useState(false);
+
+  useEffect(() => {
+    ensureEditorSettingsLoaded();
+  }, []);
+
+  useEffect(() => {
+    setEditorPaths(editorSettings.paths);
+  }, [editorSettings.paths]);
+
+  function flashSaved() {
+    setEditorsSaved(true);
+    window.setTimeout(() => setEditorsSaved(false), 1500);
+  }
+
+  function persistEditors(nextPaths: Record<string, string>, nextEnabled: string[]) {
+    saveEditorSettings({ paths: nextPaths, enabled: nextEnabled })
+      .then(() => flashSaved())
+      .catch(() => {});
+  }
   return (
     <Modal onClose={onClose} title={t("settings.title")} close="autofocus" className="modal-settings">
       <div className="settings-body">
@@ -109,6 +139,78 @@ export function SettingsModal({
                   globalCount: globalMappings,
                 })}
           </p>
+          <h3 className="settings-subhead">
+            {t("settings.editorsHeading")}
+            {editorsSaved && (
+              <span className="muted" style={{ marginLeft: 8, fontWeight: 400, fontSize: "var(--text-xs)" }}>
+                {t("settings.editorsSaved")}
+              </span>
+            )}
+          </h3>
+          {EDITORS.map((ed) => {
+            const isEnabled = editorSettings.enabled.includes(ed.id);
+            return (
+              <div className="settings-row" key={ed.id}>
+                <label
+                  className="settings-label"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={(e) => {
+                      const nextEnabled = e.target.checked
+                        ? [...editorSettings.enabled, ed.id]
+                        : editorSettings.enabled.filter((id) => id !== ed.id);
+                      persistEditors(editorPaths, nextEnabled);
+                    }}
+                  />
+                  <span>{ed.label}</span>
+                </label>
+                <div style={{ display: "flex", gap: 6, width: "100%", alignItems: "center" }}>
+                  <input
+                    type="text"
+                    className="input"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontFamily: "var(--font-mono)",
+                      fontSize: "var(--text-xs)",
+                    }}
+                    value={editorPaths[ed.id] ?? ""}
+                    placeholder={ed.placeholder}
+                    aria-label={ed.label}
+                    disabled={!isEnabled}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditorPaths((prev) => ({ ...prev, [ed.id]: val }));
+                    }}
+                    onBlur={() => persistEditors(editorPaths, editorSettings.enabled)}
+                  />
+                  {canSelectExecutable() && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!isEnabled}
+                      onClick={() => {
+                        selectExecutable(ed.label)
+                          .then((chosen) => {
+                            if (!chosen) return;
+                            const nextPaths = { ...editorPaths, [ed.id]: chosen };
+                            setEditorPaths(nextPaths);
+                            persistEditors(nextPaths, editorSettings.enabled);
+                          })
+                          .catch(() => {});
+                      }}
+                    >
+                      {t("settings.browse")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <p className="settings-note">{t("settings.editorsNote")}</p>
         </div>
 
         <div className="settings-cols">

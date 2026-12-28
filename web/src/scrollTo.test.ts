@@ -265,7 +265,7 @@ test("a target found late still gets its full window", () => {
 // PAD is a copy of the column's top gap; landing a card on it means landing where a resting scroll
 // would. Change the padding without this and every `block:"start"` jump mis-lands by the delta.
 test("PAD matches the gap the diff column reserves above the first card", () => {
-  const css = readFileSync(join(__dirname, "styles.css"), "utf8");
+  const css = readFileSync(join(__dirname, "styles.css"), "utf8").replaceAll("\r\n", "\n");
   expect(css).toContain(`.diff-column {\n  flex: 1;`);
   expect(css).toMatch(new RegExp(`\\.diff-column::before \\{[^}]*height: ${PAD}px;`));
 });

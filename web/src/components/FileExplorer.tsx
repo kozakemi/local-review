@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { api } from "../api";
 import { fileStat } from "../diffStats";
 import { useT } from "../i18n";
 import { type Comment, type FileDiff, effectivePath } from "../types";
@@ -19,7 +20,12 @@ interface Props {
   onAddFile: () => void;
   onCollapse: () => void;
   searchRef?: RefObject<HTMLInputElement>;
+  repo?: string;
+  headRef?: string;
+  onOpenWorkspaceFile?: (path: string) => void;
 }
+
+const WORKSPACE_MATCH_LIMIT = 100;
 
 const STATUS_MARK: Record<string, string> = {
   added: "A",
@@ -107,11 +113,16 @@ export function FileExplorer({
   onAddFile,
   onCollapse,
   searchRef,
+  repo,
+  headRef,
+  onOpenWorkspaceFile,
 }: Props) {
   const t = useT();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const activeRowRef = useRef<HTMLDivElement>(null);
+  const [wsCache, setWsCache] = useState<{ key: string; files: string[] } | null>(null);
+  const [wsLoadingKey, setWsLoadingKey] = useState<string | null>(null);
 
   // Instant + "nearest", so it only nudges when off-screen and never animates per scroll-spy step.
   useEffect(() => {
@@ -143,11 +154,59 @@ export function FileExplorer({
   // buildTree only creates folders for the files it's given, so the result is the matches plus ancestors.
   const q = query.trim().toLowerCase();
   const searching = q !== "";
+  const wsKey = repo && headRef ? `${repo}\0${headRef}` : "";
+  const wsEnabled = !!wsKey && !!onOpenWorkspaceFile;
+  const wsFiles = wsEnabled && wsCache?.key === wsKey ? wsCache.files : null;
+  const wsLoading = wsEnabled && searching && wsLoadingKey === wsKey && !wsFiles;
+
+  const wsCacheKey = wsCache?.key ?? "";
+  // Lazily load the full repo file list once the user starts searching.
+  useEffect(() => {
+    if (!wsEnabled || !searching || wsCacheKey === wsKey) return;
+    let cancelled = false;
+    setWsLoadingKey(wsKey);
+    api
+      .files(repo!, headRef!)
+      .then((r) => {
+        if (!cancelled) {
+          setWsCache({ key: wsKey, files: r.files ?? [] });
+          setWsLoadingKey((cur) => (cur === wsKey ? null : cur));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWsCache({ key: wsKey, files: [] });
+          setWsLoadingKey((cur) => (cur === wsKey ? null : cur));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wsEnabled, searching, wsKey, wsCacheKey, repo, headRef]);
+
+  const presentPaths = new Set(files.map((f) => f.newPath || f.oldPath));
+
   const shown = searching
     ? files.filter((f) => (f.newPath || f.oldPath).toLowerCase().includes(q))
     : files;
+  const allWorkspaceMatches =
+    searching && wsFiles
+      ? wsFiles.filter((p) => !presentPaths.has(p) && p.toLowerCase().includes(q))
+      : [];
+  const workspaceMatches = allWorkspaceMatches.slice(0, WORKSPACE_MATCH_LIMIT);
+  const totalMatches = shown.length + allWorkspaceMatches.length;
   const tree = buildTree(shown);
   const reviewedCount = changedFiles.filter((f) => reviewed.has(f.newPath || f.oldPath)).length;
+
+  function jumpToFirstMatch() {
+    if (!searching) return;
+    if (shown.length > 0) {
+      const first = shown[0];
+      onSelect(first.newPath || first.oldPath);
+    } else if (workspaceMatches.length > 0 && onOpenWorkspaceFile) {
+      onOpenWorkspaceFile(workspaceMatches[0]);
+    }
+  }
 
   function toggle(path: string) {
     setCollapsed((s) => {
@@ -288,8 +347,8 @@ export function FileExplorer({
             }
           >
             {searching
-              ? t(shown.length === 1 ? "explorer.matchCountOne" : "explorer.matchCountOther", {
-                  n: shown.length,
+              ? t(totalMatches === 1 ? "explorer.matchCountOne" : "explorer.matchCountOther", {
+                  n: totalMatches,
                 })
               : t("explorer.reviewedProgress", {
                   reviewed: reviewedCount,
@@ -338,16 +397,60 @@ export function FileExplorer({
             onChange={setQuery}
             ariaLabel={t("explorer.searchAriaLabel")}
             placeholder={t("explorer.searchPlaceholder")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                jumpToFirstMatch();
+              }
+            }}
           />
         </div>
       </div>
       <div className="explorer-list">
-        {searching && shown.length === 0 ? (
+        {searching && shown.length === 0 && !wsLoading && workspaceMatches.length === 0 ? (
           <div className="explorer-empty muted">
             {t("explorer.noFilesMatch", { query: query.trim() })}
           </div>
         ) : (
-          renderNodes(tree, 0)
+          <>
+            {renderNodes(tree, 0)}
+            {searching && wsLoading && (
+              <div className="explorer-empty muted">{t("explorer.workspaceLoading")}</div>
+            )}
+            {searching && workspaceMatches.length > 0 && (
+              <div className="explorer-workspace-section">
+                <div className="tree-row muted" style={{ paddingLeft: 8, fontSize: "var(--text-xs)" }}>
+                  {t("explorer.otherWorkspaceFiles", { n: allWorkspaceMatches.length })}
+                </div>
+                {workspaceMatches.map((path) => (
+                  <div
+                    key={`ws:${path}`}
+                    className={`tree-row explorer-item${selected === path ? " active" : ""}`}
+                    style={{ paddingLeft: 8 }}
+                  >
+                    <button
+                      className="explorer-name"
+                      title={path}
+                      onClick={() => onOpenWorkspaceFile?.(path)}
+                    >
+                      <span className="fstat fstat-unchanged">U</span>
+                      <span className="fname">
+                        <HighlightMatch text={path} needle={q} />
+                      </span>
+                    </button>
+                  </div>
+                ))}
+                {allWorkspaceMatches.length > workspaceMatches.length && (
+                  <div className="explorer-empty muted" style={{ padding: "4px 8px" }}>
+                    {t("explorer.moreMatches", {
+                      n: workspaceMatches.length,
+                      total: allWorkspaceMatches.length,
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

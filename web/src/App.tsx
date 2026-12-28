@@ -48,6 +48,7 @@ import { commentSignal, pathSignal } from "./cardSignals";
 import { CommentIdsContext } from "./commentRef";
 import { diffRowHeight, estFileHeight } from "./fileHeight";
 import { setCollabMode, syncCollabMode, useCollabMode } from "./collabMode";
+import { canSelectDirectory, getDesktopServerURL, selectDirectory } from "./desktop";
 import { useDefaultLayout } from "./diffLayout";
 import { offsetOf, useFonts } from "./fonts";
 import { totalStat } from "./diffStats";
@@ -125,6 +126,7 @@ export default function App() {
   const [showPrompts, setShowPrompts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showLanguages, setShowLanguages] = useState(false);
+  const [serverOrigin, setServerOrigin] = useState(() => window.location.origin);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [commentSort, setCommentSort] = useState<CommentSort>(() => {
     const stored = getString(LS.commentSort);
@@ -200,6 +202,11 @@ export default function App() {
 
   useEffect(() => {
     syncCollabMode();
+    getDesktopServerURL()
+      .then((url) => {
+        if (url) setServerOrigin(url);
+      })
+      .catch(() => {});
   }, []);
 
   // Both stores ignore the empty repo the first render carries, having seeded from the remembered one.
@@ -369,6 +376,21 @@ export default function App() {
     onDismissHighlight: highlight.clear,
   });
 
+  async function handleOpenFolder() {
+    try {
+      const chosen = await selectDirectory();
+      if (!chosen) return;
+      try {
+        localStorage.removeItem(LS.repo);
+      } catch {
+        // ignore storage errors
+      }
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   return (
     <div className="app">
       <TopBar
@@ -418,6 +440,7 @@ export default function App() {
           onShowExport: () => setShowExport(true),
           onReset: requestReset,
           onShowSettings: () => setShowSettings(true),
+          onOpenFolder: canSelectDirectory() ? handleOpenFolder : undefined,
         }}
         status={{
           review,
@@ -502,6 +525,9 @@ export default function App() {
                 onAddFile={() => setShowAddFile(true)}
                 onCollapse={toggleLeft}
                 searchRef={explorerSearchRef}
+                repo={repo}
+                headRef={compareMode === "commit" ? commitHead : head}
+                onOpenWorkspaceFile={openFile}
               />
             )}
           </aside>
@@ -650,7 +676,7 @@ export default function App() {
           key={repo}
           repo={repo}
           vars={{
-            origin: window.location.origin,
+            origin: serverOrigin,
             reviewId: review.id,
             headRef: review.headRef,
             baseRef: review.baseRef,

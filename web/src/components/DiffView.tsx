@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { ApiError, api } from "../api";
+import { definitionClick } from "../definitionClick";
+import { EditorContextMenu, type ContextMenuState } from "./EditorContextMenu";
 import { sameComments } from "../commentsByPath";
 import { fileStat } from "../diffStats";
 import {
@@ -495,6 +497,7 @@ export const DiffView = memo(function DiffView({
     return (
       <tr
         key={r.key}
+        data-line={r.newLine ?? r.oldLine ?? undefined}
         className={`row-${kind}${p.selected ? " row-selected" : ""}${
           p.commented ? " row-commented" : ""
         }${p.active ? " row-comment-active" : ""}`}
@@ -503,7 +506,7 @@ export const DiffView = memo(function DiffView({
         <td className={`gutter${p.commentable ? " gutter-click" : ""}`} {...gutterEvents(p)}>
           {r.newLine ?? ""}
         </td>
-        <td className="line-content">
+        <td className="line-content" onClick={definitionClick(repo, path, r.newLine, r.content)}>
           {sign(kind)}
           {renderContent(kind, r.oldLine, r.newLine, r.content)}
         </td>
@@ -531,6 +534,7 @@ export const DiffView = memo(function DiffView({
       <>
         {isNew ? (
           <td
+            data-line={r.newLine ?? r.oldLine ?? undefined}
             className={`gutter${shade}${p.commented ? " row-commented" : ""}${
               p.commentable ? " gutter-click" : ""
             }`}
@@ -539,9 +543,15 @@ export const DiffView = memo(function DiffView({
             {r.newLine ?? ""}
           </td>
         ) : (
-          <td className={`gutter${shade}`}>{r.oldLine ?? ""}</td>
+          <td data-line={r.oldLine ?? undefined} className={`gutter${shade}`}>
+            {r.oldLine ?? ""}
+          </td>
         )}
-        <td className={`line-content${shade}${edge}`}>
+        <td
+          data-line={isNew ? (r.newLine ?? r.oldLine ?? undefined) : (r.oldLine ?? undefined)}
+          className={`line-content${shade}${edge}`}
+          onClick={definitionClick(repo, path, isNew ? r.newLine : undefined, r.content)}
+        >
           {sign(kind)}
           {renderContent(kind, r.oldLine, r.newLine, r.content)}
         </td>
@@ -549,6 +559,7 @@ export const DiffView = memo(function DiffView({
     );
   }
 
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const body: ReactNode[] = [];
   const pushThreads = (p: PlannedRow) => {
     if (p.threads.length > 0) {
@@ -622,6 +633,23 @@ export const DiffView = memo(function DiffView({
         />
       </div>
     );
+  }
+
+  function handleContextMenu(e: ReactMouseEvent<HTMLTableElement>) {
+    const target = e.target as Element;
+    const cell = target.closest("td[data-line]");
+    const row = target.closest("tr[data-line]");
+    const raw = cell?.getAttribute("data-line") ?? row?.getAttribute("data-line");
+    if (!raw) return;
+    const line = Number(raw);
+    if (!Number.isFinite(line) || line <= 0) return;
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY, line });
+  }
+
+  function openInEditor(editorId: string) {
+    if (!contextMenu) return;
+    api.openInEditor(repo, path, contextMenu.line, editorId).catch(() => {});
   }
 
   return (
@@ -701,6 +729,7 @@ export const DiffView = memo(function DiffView({
               <table
                 className={`diff${split ? " diff-split" : ""}`}
                 onMouseDown={split ? pinSelectionHalf : undefined}
+                onContextMenu={handleContextMenu}
               >
                 {split && (
                   <colgroup>
@@ -712,6 +741,14 @@ export const DiffView = memo(function DiffView({
                 )}
                 <tbody>{body}</tbody>
               </table>
+              {contextMenu && (
+                <EditorContextMenu
+                  menu={contextMenu}
+                  path={path}
+                  onPick={openInEditor}
+                  onClose={() => setContextMenu(null)}
+                />
+              )}
               {/* File-level comments: a deleted file has no new-side line to click. */}
               <FileComments
                 path={path}
